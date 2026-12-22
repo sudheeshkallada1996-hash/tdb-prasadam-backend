@@ -36,6 +36,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
     ResponseEntity<Object> business(BusinessException ex, WebRequest request) {
+        log.info("refused code={} status={}", ex.code(), ex.status().value());
         return error(ex.status(), ex.code(), ex.getMessage(), ex.errors(), HttpHeaders.EMPTY, request);
     }
 

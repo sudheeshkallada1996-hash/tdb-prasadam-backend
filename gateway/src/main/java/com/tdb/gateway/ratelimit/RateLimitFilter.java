@@ -54,6 +54,9 @@ public class RateLimitFilter implements GlobalFilter, Ordered {
                 .flatMap(verdict -> {
                     // Rate-limit headers go out on allowed and rejected responses alike.
                     verdict.headers().forEach((name, value) -> exchange.getResponse().getHeaders().set(name, value));
+                    if (!verdict.allowed()) {
+                        log.info("rate limited client={} path={}", client, exchange.getRequest().getURI().getRawPath());
+                    }
                     return verdict.allowed() ? chain.filter(exchange) : reject(exchange, requestId);
                 });
     }

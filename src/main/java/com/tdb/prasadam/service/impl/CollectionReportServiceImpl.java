@@ -10,11 +10,14 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CollectionReportServiceImpl implements CollectionReportService {
+    private static final Logger log = LoggerFactory.getLogger(CollectionReportServiceImpl.class);
     private final CollectionReportRepository reports;
     private final TempleRepository temples;
     private final BookingWindow bookingWindow;
@@ -42,6 +45,7 @@ public class CollectionReportServiceImpl implements CollectionReportService {
         // Summed from the same paisa values as each line, so the total always matches the items.
         BigDecimal total = items.stream().map(CollectionReportResponse.Line::amount)
                 .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+        log.info("collection report temple={} date={} items={} total={}", templeId, date, items.size(), total);
         return new CollectionReportResponse(date, items, total);
     }
 }

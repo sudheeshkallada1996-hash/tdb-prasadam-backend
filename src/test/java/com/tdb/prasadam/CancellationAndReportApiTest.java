@@ -59,6 +59,18 @@ class CancellationAndReportApiTest extends ApiTestSupport {
     }
 
     @Test
+    void aPastDateOrderCannotBeCancelled() throws Exception {
+        long temple = temple();
+        long id = item(temple, "Aravana", "100", true);
+        long orderId = orderId(order(temple, line(id, 1)));
+        jdbc.update("update orders set collection_date = ? where id = ?", LocalDate.now(IST).minusDays(1), orderId);
+
+        failed(cancel(temple, orderId), 409, "ORDER_DATE_PASSED", null);
+        assertThat(jdbc.queryForObject("select status from orders where id = ?", String.class, orderId))
+                .isEqualTo("CONFIRMED");
+    }
+
+    @Test
     void anotherTemplesOrderCannotBeCancelled() throws Exception {
         long temple = temple();
         long other = temple();

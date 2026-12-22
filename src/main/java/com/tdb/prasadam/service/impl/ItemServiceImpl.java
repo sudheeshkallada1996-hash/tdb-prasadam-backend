@@ -21,12 +21,15 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ItemServiceImpl implements ItemService {
+    private static final Logger log = LoggerFactory.getLogger(ItemServiceImpl.class);
     private static final Pattern IDEMPOTENCY_KEY = Pattern.compile("[A-Za-z0-9_-]{8,64}");
 
     private final ItemRepository items;
@@ -59,6 +62,7 @@ public class ItemServiceImpl implements ItemService {
                         "This key was already used for a different item",
                         Map.of("Idempotency-Key", "Use a new key for a different item"));
             }
+            log.info("item replayed id={} temple={}", earlier.get().getId(), templeId);
             return new CreatedItem(ItemMapper.toResponse(earlier.get()), true);
         }
         return new CreatedItem(ItemMapper.toResponse(save(templeId, request, idempotencyKey, hash)), false);
@@ -68,7 +72,9 @@ public class ItemServiceImpl implements ItemService {
     @Transactional(readOnly = true)
     public List<ItemResponse> list(Long templeId) {
         requireTemple(templeId);
-        return items.findByTempleIdOrderById(templeId).stream().map(ItemMapper::toResponse).toList();
+        List<ItemResponse> all = items.findByTempleIdOrderById(templeId).stream().map(ItemMapper::toResponse).toList();
+        log.debug("items listed temple={} count={}", templeId, all.size());
+        return all;
     }
 
     @Override
@@ -94,7 +100,9 @@ public class ItemServiceImpl implements ItemService {
         if (request.active() != null) {
             item.setActive(request.active());
         }
-        return ItemMapper.toResponse(items.saveAndFlush(item));
+        ItemResponse updated = ItemMapper.toResponse(items.saveAndFlush(item));
+        log.info("item updated id={} temple={}", itemId, templeId);
+        return updated;
     }
 
     @Override
@@ -102,6 +110,7 @@ public class ItemServiceImpl implements ItemService {
     public ItemResponse removeDailyLimit(Long templeId, Long itemId) {
         Item item = findItem(templeId, itemId);
         item.setDailyLimit(null);
+        log.info("item daily limit removed id={} temple={}", itemId, templeId);
         return ItemMapper.toResponse(items.saveAndFlush(item));
     }
 
@@ -110,8 +119,10 @@ public class ItemServiceImpl implements ItemService {
         String name = request.name().strip();
         requireUnusedName(templeId, name, null);
         boolean active = !Boolean.FALSE.equals(request.active());
-        return items.saveAndFlush(new Item(templeId, name, request.price(), request.dailyLimit(), active,
+        Item saved = items.saveAndFlush(new Item(templeId, name, request.price(), request.dailyLimit(), active,
                 clientKey, hash));
+        log.info("item created id={} temple={} active={} keyed={}", saved.getId(), templeId, active, clientKey != null);
+        return saved;
     }
 
     private Item findItem(Long templeId, Long itemId) {

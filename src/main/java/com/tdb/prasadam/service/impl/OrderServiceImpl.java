@@ -25,7 +25,9 @@ import com.tdb.prasadam.util.PhoneNumbers;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,12 +37,15 @@ import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class OrderServiceImpl implements OrderService {
+    private static final Logger log = LoggerFactory.getLogger(OrderServiceImpl.class);
     private static final Pattern IDEMPOTENCY_KEY = Pattern.compile("[A-Za-z0-9_-]{8,64}");
 
     private final OrderRepository orders;
@@ -50,10 +55,11 @@ public class OrderServiceImpl implements OrderService {
     private final InventoryService inventory;
     private final BookingWindow bookingWindow;
     private final IdempotencyLocks locks;
+    private final ZoneId zone;
 
     public OrderServiceImpl(OrderRepository orders, ItemRepository items, CounterRepository counters,
                             TempleRepository temples, InventoryService inventory, BookingWindow bookingWindow,
-                            IdempotencyLocks locks) {
+                            IdempotencyLocks locks, Clock businessClock) {
         this.orders = orders;
         this.items = items;
         this.counters = counters;
@@ -61,6 +67,7 @@ public class OrderServiceImpl implements OrderService {
         this.inventory = inventory;
         this.bookingWindow = bookingWindow;
         this.locks = locks;
+        this.zone = businessClock.getZone();
     }
 
     @Override
@@ -82,11 +89,14 @@ public class OrderServiceImpl implements OrderService {
         var earlier = orders.findByTempleIdAndClientKey(templeId, idempotencyKey);
         if (earlier.isPresent()) {
             if (!earlier.get().getRequestHash().equals(fingerprint)) {
+                log.warn("idempotency key reused temple={}", templeId);
                 throw new BusinessException(HttpStatus.UNPROCESSABLE_ENTITY, "IDEMPOTENCY_KEY_REUSED",
                         "This key was already used for a different order",
                         Map.of("Idempotency-Key", "Use a new key for a different order"));
             }
-            return new PlacedOrder(OrderMapper.toResponse(earlier.get()), true);
+            OrderResponse replay = OrderMapper.toResponse(earlier.get());
+            log.info("order replayed id={} temple={}", replay.id(), templeId);
+            return new PlacedOrder(replay, true);
         }
 
         bookingWindow.requireOpen(request.collectionDate(), "collectionDate");
@@ -100,7 +110,10 @@ public class OrderServiceImpl implements OrderService {
                 idempotencyKey, fingerprint);
         bookStock(request, quantities);
         quantities.forEach((itemId, quantity) -> order.addLine(available.get(itemId), quantity));
-        return new PlacedOrder(OrderMapper.toResponse(orders.saveAndFlush(order)), false);
+        OrderResponse saved = OrderMapper.toResponse(orders.saveAndFlush(order));
+        log.info("order placed id={} temple={} counter={} date={} items={} total={}",
+                saved.id(), templeId, counterCode, request.collectionDate(), quantities.size(), saved.total());
+        return new PlacedOrder(saved, false);
     }
 
     @Override
@@ -110,16 +123,23 @@ public class OrderServiceImpl implements OrderService {
         PrasadamOrder order = orders.findForUpdate(orderId, templeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
         if (order.getStatus() == OrderStatus.CANCELLED) {
+            log.info("cancel repeated, nothing changed id={} temple={}", orderId, templeId);
             return OrderMapper.toResponse(order);
         }
         if (order.getStatus() == OrderStatus.COLLECTED) {
             throw new ConflictException("ORDER_NOT_CANCELLABLE", "A collected order cannot be cancelled");
         }
+        // A closed day's totals must not change after the fact.
+        if (order.getCollectionDate().isBefore(LocalDate.now(zone))) {
+            throw new ConflictException("ORDER_DATE_PASSED", "A pre-order for a past collection date cannot be cancelled");
+        }
         var quantities = new LinkedHashMap<Long, Integer>();
         order.getLines().forEach(line -> quantities.merge(line.getItemId(), line.getQuantity(), Integer::sum));
         inventory.release(order.getCollectionDate(), quantities);
         order.cancel();
-        return OrderMapper.toResponse(orders.saveAndFlush(order));
+        OrderResponse cancelled = OrderMapper.toResponse(orders.saveAndFlush(order));
+        log.info("order cancelled id={} temple={} date={}", cancelled.id(), templeId, order.getCollectionDate());
+        return cancelled;
     }
 
     @Override
@@ -146,6 +166,7 @@ public class OrderServiceImpl implements OrderService {
         boolean hasNext = found.size() > request.size();
         List<OrderSummaryResponse> page = hasNext ? found.subList(0, request.size()) : found;
         Long nextBeforeId = hasNext ? page.get(page.size() - 1).id() : null;
+        log.debug("order search temple={} returned={} hasNext={}", templeId, page.size(), hasNext);
         return new PageResponse<>(page, request.page(), request.size(), hasNext, nextBeforeId);
     }
 
@@ -164,6 +185,7 @@ public class OrderServiceImpl implements OrderService {
                         : "Only " + left + " left for " + request.collectionDate());
             }
         }
+        log.info("insufficient stock date={} shortages={}", request.collectionDate(), shortages);
         throw new BusinessException(HttpStatus.CONFLICT, "INSUFFICIENT_STOCK",
                 "Not enough stock for the collection date", errors);
     }
