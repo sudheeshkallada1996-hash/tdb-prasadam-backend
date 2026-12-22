@@ -8,15 +8,18 @@ import com.tdb.prasadam.dto.response.OrderSummaryResponse;
 import com.tdb.prasadam.dto.response.PageResponse;
 import com.tdb.prasadam.filter.RequestIdFilter;
 import com.tdb.prasadam.service.OrderService;
+import com.tdb.prasadam.service.PlacedOrder;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -31,12 +34,16 @@ public class OrderController {
     }
 
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Place a pre-order. The server calculates the total")
-    public ApiResponse<OrderResponse> place(@PathVariable Long templeId,
-                                            @RequestBody @Valid PlaceOrderRequest request,
-                                            @RequestAttribute(RequestIdFilter.ATTRIBUTE) String requestId) {
-        return ApiResponse.ok(orderService.place(templeId, request), requestId);
+    @Operation(summary = "Place a pre-order. Send an Idempotency-Key so a retry returns the same order instead of booking again")
+    public ResponseEntity<ApiResponse<OrderResponse>> place(
+            @PathVariable Long templeId,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestBody @Valid PlaceOrderRequest request,
+            @RequestAttribute(RequestIdFilter.ATTRIBUTE) String requestId) {
+        PlacedOrder placed = orderService.place(templeId, idempotencyKey, request);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .header("Idempotent-Replayed", String.valueOf(placed.replayed()))
+                .body(ApiResponse.ok(placed.order(), requestId));
     }
 
     @PostMapping("/{orderId}/cancel")

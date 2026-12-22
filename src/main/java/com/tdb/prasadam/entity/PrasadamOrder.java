@@ -43,18 +43,27 @@ public class PrasadamOrder extends VersionedEntity {
     @Column(nullable = false, updatable = false, precision = 16, scale = 2)
     private BigDecimal total = BigDecimal.ZERO.setScale(2);
 
+    @Column(name = "client_key", updatable = false, length = 64)
+    private String clientKey;
+
+    @Column(name = "request_hash", updatable = false, length = 64)
+    private String requestHash;
+
     @OneToMany(mappedBy = "order", cascade = CascadeType.PERSIST)
     @OrderBy("id")
     private List<OrderLine> lines = new ArrayList<>();
 
     protected PrasadamOrder() {}
 
-    public PrasadamOrder(Long templeId, Counter counter, String devoteeName, String phone, LocalDate collectionDate) {
+    public PrasadamOrder(Long templeId, Counter counter, String devoteeName, String phone, LocalDate collectionDate,
+                         String clientKey, String requestHash) {
         this.templeId = templeId;
         this.counter = counter;
         this.devoteeName = devoteeName;
         this.phone = phone;
         this.collectionDate = collectionDate;
+        this.clientKey = clientKey;
+        this.requestHash = requestHash;
     }
 
     /** Copies the current name and price, and keeps the total in step. */
@@ -98,6 +107,14 @@ public class PrasadamOrder extends VersionedEntity {
 
     public BigDecimal getTotal() {
         return total;
+    }
+
+    public String getClientKey() {
+        return clientKey;
+    }
+
+    public String getRequestHash() {
+        return requestHash;
     }
 
     public List<OrderLine> getLines() {

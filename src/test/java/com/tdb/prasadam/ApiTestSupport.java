@@ -14,6 +14,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -92,10 +93,16 @@ abstract class ApiTestSupport {
     }
 
     Reply send(String method, long temple, String path, String body) throws Exception {
+        return send(method, temple, path, body, Map.of());
+    }
+
+    Reply send(String method, long temple, String path, String body, Map<String, String> headers) throws Exception {
         var publisher = body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body);
-        var request = HttpRequest.newBuilder(
+        var builder = HttpRequest.newBuilder(
                         URI.create("http://127.0.0.1:" + port + "/api/v1/temples/" + temple + path))
-                .header("Content-Type", "application/json").method(method, publisher).build();
+                .header("Content-Type", "application/json");
+        headers.forEach(builder::header);
+        var request = builder.method(method, publisher).build();
         var response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
         return new Reply(response.statusCode(), response.body(), JSON.readTree(response.body()));
     }
