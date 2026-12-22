@@ -1,0 +1,30 @@
+spring:
+  application:
+    name: prasadam-gateway
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 1s
+server:
+  port: 8080
+  shutdown: graceful
+
+gateway:
+  backend-uri: ${BACKEND_URI:http://localhost:8080}
+  rate-limit:
+    replenish-rate: ${RATE_LIMIT_REPLENISH_RATE:10}
+    burst-capacity: ${RATE_LIMIT_BURST_CAPACITY:20}
+    # Only enable behind a proxy you control. Otherwise any client can send its own X-Forwarded-For.
+    trust-forwarded-for: ${RATE_LIMIT_TRUST_FORWARDED_FOR:false}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true

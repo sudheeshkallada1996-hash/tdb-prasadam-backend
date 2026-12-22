@@ -17,7 +17,7 @@ Start Docker and run these commands from the repository root.
 curl -fsS http://127.0.0.1:8080/actuator/health/readiness
 ```
 
-The script generates a private `.env` with a local database password once, builds the image and waits for both containers to become healthy. The first build downloads dependencies. Keep the same password while reusing the database volume. If 8080 is busy, run `API_PORT=8081 ./start-local.sh` and use port 8081 in the health URLs.
+The script generates a private `.env` with a local database password once, builds the image and waits for both containers to become healthy. The first build downloads dependencies. Keep the same password while reusing the database volume. All traffic goes through the gateway on port 8080. The API itself is not published. If 8080 is busy, run `GATEWAY_PORT=8081 ./start-local.sh` and use port 8081 in the health URLs.
 
 For manual configuration, set a nonempty `DB_PASSWORD` using [the example](.env.example) as a guide. Keep the generated file private.
 

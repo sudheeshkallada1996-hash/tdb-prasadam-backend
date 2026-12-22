@@ -5,6 +5,7 @@ import com.tdb.prasadam.dto.request.UpdateItemRequest;
 import com.tdb.prasadam.dto.response.ApiResponse;
 import com.tdb.prasadam.dto.response.ItemResponse;
 import com.tdb.prasadam.filter.RequestIdFilter;
+import com.tdb.prasadam.service.CreatedItem;
 import com.tdb.prasadam.service.ItemService;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
@@ -13,7 +14,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -31,12 +34,18 @@ public class ItemController {
     }
 
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Add a prasadam item to a temple")
-    public ApiResponse<ItemResponse> create(@PathVariable Long templeId,
-                                            @RequestBody @Valid CreateItemRequest request,
-                                            @RequestAttribute(RequestIdFilter.ATTRIBUTE) String requestId) {
-        return ApiResponse.ok(itemService.create(templeId, request), requestId);
+    @Operation(summary = "Add a prasadam item. Send an Idempotency-Key so a retry returns the same item instead of failing")
+    public ResponseEntity<ApiResponse<ItemResponse>> create(
+            @PathVariable Long templeId,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestBody @Valid CreateItemRequest request,
+            @RequestAttribute(RequestIdFilter.ATTRIBUTE) String requestId) {
+        CreatedItem created = itemService.create(templeId, idempotencyKey, request);
+        var response = ResponseEntity.status(HttpStatus.CREATED);
+        if (idempotencyKey != null) {
+            response.header("Idempotent-Replayed", String.valueOf(created.replayed()));
+        }
+        return response.body(ApiResponse.ok(created.item(), requestId));
     }
 
     @GetMapping

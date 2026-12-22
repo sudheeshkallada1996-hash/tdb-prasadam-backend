@@ -1,0 +1,1197 @@
+{
+  "info": {
+    "_postman_id": "925cbd3e-ff77-515a-9828-655be3d6ddd4",
+    "name": "TDB Prasadam API",
+    "description": "Tests the prasadam backend with the local sample data.\n\nSetup: run ./start-local.sh (loads the sample temple Sabarimala, counters PAMBA and SANNIDHANAM, and items Aravana Rs 100 and Appam Rs 50). Choose the \"Local\" environment. The temple id must be 1 on a fresh database; check it with the first request if you reset the database.\n\nRun the folders in order. The dates are tomorrow and three days ago, India time.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const ist = new Date(Date.now() + 330 * 60 * 1000);",
+          "const iso = d => d.toISOString().slice(0, 10);",
+          "pm.collectionVariables.set(\"today\", iso(ist));",
+          "pm.collectionVariables.set(\"tomorrow\", iso(new Date(ist.getTime() + 86400000)));",
+          "pm.collectionVariables.set(\"pastDate\", iso(new Date(ist.getTime() - 3 * 86400000)));"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "gatewayUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "templeId",
+      "value": "1"
+    },
+    {
+      "key": "itemAravanaId",
+      "value": "1"
+    },
+    {
+      "key": "itemAppamId",
+      "value": "2"
+    },
+    {
+      "key": "today",
+      "value": ""
+    },
+    {
+      "key": "tomorrow",
+      "value": ""
+    },
+    {
+      "key": "pastDate",
+      "value": ""
+    },
+    {
+      "key": "retryKey",
+      "value": ""
+    },
+    {
+      "key": "lastOrderId",
+      "value": ""
+    },
+    {
+      "key": "secondOrderId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "0 Health and status",
+      "description": "Run first. Checks that the API and database are up.",
+      "item": [
+        {
+          "name": "API readiness",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/actuator/health/readiness",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Service status (business date in India)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/status",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Has data\", () => pm.expect(pm.response.json().data).to.be.an(\"object\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1 Items",
+      "description": "Checks item validation only. Sample items Aravana and Appam already exist; these requests create nothing.",
+      "item": [
+        {
+          "name": "Duplicate name is refused (Aravana exists in the sample)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/items",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Aravana\",\"price\":100.00}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Misspelt field is refused (dailyLmit)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/items",
+            "description": "A misspelt field must not be ignored, or the item would silently have no limit.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Typo Item\",\"price\":20.00,\"dailyLmit\":10}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Error code is INVALID_JSON\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_JSON\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Zero price is refused",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/items",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Free Item\",\"price\":0}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Empty update is refused",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/items/{{itemAravanaId}}",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2 Daily stock before orders",
+      "description": "Sets tomorrow's limits. The 500 Aravana tins are the sample case.",
+      "item": [
+        {
+          "name": "Set Aravana limit for tomorrow to 500",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/inventory/{{itemAravanaId}}/{{tomorrow}}/limit",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"dailyLimit\":500}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Set Appam limit for tomorrow to 5",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/inventory/{{itemAppamId}}/{{tomorrow}}/limit",
+            "description": "Small on purpose, so the insufficient-stock test can run.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"dailyLimit\":5}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Set limit on an unknown item is refused",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/inventory/999999/{{tomorrow}}/limit",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"dailyLimit\":5}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stock for tomorrow shows Aravana with 500 available",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/inventory?date={{tomorrow}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const row = pm.response.json().data.find(r => r.itemName === \"Aravana\");",
+                  "pm.test(\"Aravana available is 500\", () => pm.expect(row.available).to.eql(500));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3 Orders",
+      "description": "Run in order. Later requests depend on the order placed here.",
+      "item": [
+        {
+          "name": "Place sample order: Aravana x2 + Appam x1 = Rs 250",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{retryKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/orders",
+            "description": "Sends the same key as the retry below. Its key is generated before this request.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"devoteeName\":\"Lakshmi Nair\",\"phone\":\"9876543210\",\"collectionDate\":\"{{tomorrow}}\",\"counterCode\":\"PAMBA\",\"lines\":[{\"itemId\":{{itemAravanaId}},\"quantity\":2},{\"itemId\":{{itemAppamId}},\"quantity\":1}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"retryKey\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"lastOrderId\", pm.response.json().data.id);",
+                  "pm.test(\"Total is 250\", () => pm.expect(Number(pm.response.json().data.total)).to.eql(250));",
+                  "pm.test(\"Status is CONFIRMED\", () => pm.expect(pm.response.json().data.status).to.eql(\"CONFIRMED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retry with the same key returns the same order",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{retryKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/orders",
+            "description": "Stock must not be booked a second time. Check Aravana booked in the stock checks folder.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"devoteeName\":\"Lakshmi Nair\",\"phone\":\"9876543210\",\"collectionDate\":\"{{tomorrow}}\",\"counterCode\":\"PAMBA\",\"lines\":[{\"itemId\":{{itemAravanaId}},\"quantity\":2},{\"itemId\":{{itemAppamId}},\"quantity\":1}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Same order id\", () => pm.expect(pm.response.json().data.id).to.eql(Number(pm.collectionVariables.get(\"lastOrderId\"))));",
+                  "pm.test(\"Marked as replayed\", () => pm.expect(pm.response.headers.get(\"Idempotent-Replayed\")).to.eql(\"true\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Same key with a different order is refused",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{retryKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/orders",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"devoteeName\":\"Lakshmi Nair\",\"phone\":\"9876543210\",\"collectionDate\":\"{{tomorrow}}\",\"counterCode\":\"PAMBA\",\"lines\":[{\"itemId\":{{itemAppamId}},\"quantity\":2}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Error code is IDEMPOTENCY_KEY_REUSED\", () => pm.expect(pm.response.json().code).to.eql(\"IDEMPOTENCY_KEY_REUSED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing Idempotency-Key is refused",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/orders",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"devoteeName\":\"Lakshmi Nair\",\"phone\":\"9876543210\",\"collectionDate\":\"{{tomorrow}}\",\"counterCode\":\"PAMBA\",\"lines\":[{\"itemId\":{{itemAravanaId}},\"quantity\":2},{\"itemId\":{{itemAppamId}},\"quantity\":1}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Second order at Sannidhanam: Suresh Kumar, Aravana x1",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/orders",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"devoteeName\":\"Suresh Kumar\",\"phone\":\"9123456789\",\"collectionDate\":\"{{tomorrow}}\",\"counterCode\":\"SANNIDHANAM\",\"lines\":[{\"itemId\":{{itemAravanaId}},\"quantity\":1}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"secondOrderId\", pm.response.json().data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Phone number that is too short is refused",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/orders",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"devoteeName\":\"Anjali Menon\",\"phone\":\"12345\",\"collectionDate\":\"{{tomorrow}}\",\"counterCode\":\"PAMBA\",\"lines\":[{\"itemId\":{{itemAravanaId}},\"quantity\":1}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown item is refused",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/orders",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"devoteeName\":\"Anjali Menon\",\"phone\":\"9988776655\",\"collectionDate\":\"{{tomorrow}}\",\"counterCode\":\"PAMBA\",\"lines\":[{\"itemId\":999999,\"quantity\":1}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Error code is ITEM_NOT_AVAILABLE\", () => pm.expect(pm.response.json().code).to.eql(\"ITEM_NOT_AVAILABLE\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown counter is refused",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/orders",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"devoteeName\":\"Anjali Menon\",\"phone\":\"9988776655\",\"collectionDate\":\"{{tomorrow}}\",\"counterCode\":\"NOPE\",\"lines\":[{\"itemId\":{{itemAravanaId}},\"quantity\":1}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Error code is COUNTER_NOT_AVAILABLE\", () => pm.expect(pm.response.json().code).to.eql(\"COUNTER_NOT_AVAILABLE\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Past collection date is refused",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/orders",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"devoteeName\":\"Anjali Menon\",\"phone\":\"9988776655\",\"collectionDate\":\"{{pastDate}}\",\"counterCode\":\"PAMBA\",\"lines\":[{\"itemId\":{{itemAravanaId}},\"quantity\":1}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "More Appam than the limit is refused",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/orders",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"devoteeName\":\"Anjali Menon\",\"phone\":\"9988776655\",\"collectionDate\":\"{{tomorrow}}\",\"counterCode\":\"PAMBA\",\"lines\":[{\"itemId\":{{itemAppamId}},\"quantity\":10}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Error code is INSUFFICIENT_STOCK\", () => pm.expect(pm.response.json().code).to.eql(\"INSUFFICIENT_STOCK\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get order by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/orders/{{lastOrderId}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Has two lines\", () => pm.expect(pm.response.json().data.lines.length).to.eql(2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search by phone",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/orders?phone=9876543210",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Finds the sample order\", () => pm.expect(pm.response.json().data.items.map(o => o.id)).to.include(Number(pm.collectionVariables.get(\"lastOrderId\"))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search by date and status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/orders?collectionDate={{tomorrow}}&status=CONFIRMED&size=10",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Returns a page\", () => pm.expect(pm.response.json().data.items).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Page and beforeId together are refused",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/orders?page=1&beforeId=5",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel the second order",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/orders/{{secondOrderId}}/cancel",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Status is CANCELLED\", () => pm.expect(pm.response.json().data.status).to.eql(\"CANCELLED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel the second order again (no change)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/orders/{{secondOrderId}}/cancel",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Still CANCELLED\", () => pm.expect(pm.response.json().data.status).to.eql(\"CANCELLED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel an unknown order is refused",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/orders/999999/cancel",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4 Stock checks after orders",
+      "description": "Run after the Orders folder.",
+      "item": [
+        {
+          "name": "Lower Appam limit below what is booked is refused",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/inventory/{{itemAppamId}}/{{tomorrow}}/limit",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"dailyLimit\":0}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Error code is LIMIT_BELOW_BOOKED\", () => pm.expect(pm.response.json().code).to.eql(\"LIMIT_BELOW_BOOKED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancelled order released its Aravana (2 booked left)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/inventory?date={{tomorrow}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const row = pm.response.json().data.find(r => r.itemName === \"Aravana\");",
+                  "pm.test(\"Aravana booked is 2\", () => pm.expect(row.booked).to.eql(2));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5 Reports",
+      "description": "Daily collection for the day an order was placed (India time).",
+      "item": [
+        {
+          "name": "Daily collection for today",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/reports/collection?date={{today}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "const sum = d.items.reduce((a, i) => a + Number(i.amount), 0);",
+                  "pm.test(\"Total equals the sum of items\", () => pm.expect(Number(d.total)).to.eql(sum));",
+                  "pm.test(\"Items have units\", () => d.items.forEach(i => pm.expect(i.units).to.be.above(0)));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Empty day reports zero",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/reports/collection?date=2001-01-01",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Total is zero\", () => pm.expect(Number(pm.response.json().data.total)).to.eql(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Date too far ahead is refused",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/temples/{{templeId}}/reports/collection?date=2030-01-01",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6 Gateway",
+      "description": "Requests through the gateway on port 8080. Run the rate-limit request 40 times with the Collection Runner.",
+      "item": [
+        {
+          "name": "Inventory through the gateway",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/v1/temples/{{templeId}}/inventory?date={{tomorrow}}",
+            "description": "Requires the gateway URL in the environment."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Has a request id\", () => pm.expect(pm.response.headers.get(\"X-Request-Id\")).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway keeps a valid request id",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Request-Id",
+                "value": "demo-req-001"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/temples/{{templeId}}/inventory?date={{tomorrow}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Same id comes back\", () => pm.expect(pm.response.headers.get(\"X-Request-Id\")).to.eql(\"demo-req-001\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway replaces an unsafe request id",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Request-Id",
+                "value": "bad id with spaces!"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/temples/{{templeId}}/inventory?date={{tomorrow}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"A new id is used\", () => pm.expect(pm.response.headers.get(\"X-Request-Id\")).to.not.eql(\"bad id with spaces!\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unrouted path returns 404 at the gateway",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/v2/anything",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rate limit: inventory (run 40 times)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/v1/temples/{{templeId}}/inventory?date={{tomorrow}}",
+            "description": "With the default burst of 20, the later calls in one quick run should get 429."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Either allowed or rate limited\", () => pm.expect(pm.response.code).to.be.oneOf([200, 429]));",
+                  "if (pm.response.code === 429) { pm.test(\"Rate limit body\", () => pm.expect(pm.response.json().code).to.eql(\"RATE_LIMITED\")); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -25,14 +25,40 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    ports:
-      - "127.0.0.1:${API_PORT:-8080}:8080"
+    expose:
+      - "8080"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health/readiness"]
       interval: 5s
       timeout: 4s
       retries: 15
       start_period: 20s
+
+  redis:
+    image: redis:7-alpine
+    # Rate-limit counts only need to survive a restart of the gateway, not a restart of Redis.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  gateway:
+    build: ./gateway
+    environment:
+      BACKEND_URI: http://api:8080
+      REDIS_HOST: redis
+      RATE_LIMIT_REPLENISH_RATE: ${RATE_LIMIT_REPLENISH_RATE:-10}
+      RATE_LIMIT_BURST_CAPACITY: ${RATE_LIMIT_BURST_CAPACITY:-20}
+    depends_on:
+      api:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # The only published port. Clients never reach the API directly.
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
 
 volumes:
   postgres-data:

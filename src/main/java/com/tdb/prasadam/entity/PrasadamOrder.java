@@ -15,6 +15,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "orders")
@@ -43,18 +45,28 @@ public class PrasadamOrder extends VersionedEntity {
     @Column(nullable = false, updatable = false, precision = 16, scale = 2)
     private BigDecimal total = BigDecimal.ZERO.setScale(2);
 
+    @Column(name = "client_key", updatable = false, length = 64)
+    private String clientKey;
+
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "request_hash", updatable = false, length = 64)
+    private String requestHash;
+
     @OneToMany(mappedBy = "order", cascade = CascadeType.PERSIST)
     @OrderBy("id")
     private List<OrderLine> lines = new ArrayList<>();
 
     protected PrasadamOrder() {}
 
-    public PrasadamOrder(Long templeId, Counter counter, String devoteeName, String phone, LocalDate collectionDate) {
+    public PrasadamOrder(Long templeId, Counter counter, String devoteeName, String phone, LocalDate collectionDate,
+                         String clientKey, String requestHash) {
         this.templeId = templeId;
         this.counter = counter;
         this.devoteeName = devoteeName;
         this.phone = phone;
         this.collectionDate = collectionDate;
+        this.clientKey = clientKey;
+        this.requestHash = requestHash;
     }
 
     /** Copies the current name and price, and keeps the total in step. */
@@ -62,6 +74,14 @@ public class PrasadamOrder extends VersionedEntity {
         var line = new OrderLine(this, item, quantity);
         lines.add(line);
         total = total.add(line.getLineTotal());
+    }
+
+    /** Only a confirmed order can be cancelled. The caller gives back its stock first. */
+    public void cancel() {
+        if (status != OrderStatus.CONFIRMED) {
+            throw new IllegalStateException("Only a confirmed order can be cancelled");
+        }
+        status = OrderStatus.CANCELLED;
     }
 
     public Long getTempleId() {
@@ -90,6 +110,14 @@ public class PrasadamOrder extends VersionedEntity {
 
     public BigDecimal getTotal() {
         return total;
+    }
+
+    public String getClientKey() {
+        return clientKey;
+    }
+
+    public String getRequestHash() {
+        return requestHash;
     }
 
     public List<OrderLine> getLines() {
