@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import java.time.LocalDate;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.format.annotation.DateTimeFormat.ISO;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestAttribute;
@@ -25,6 +26,7 @@ public class ReportController {
     }
 
     @GetMapping("/collection")
+    @PreAuthorize("@access.has(#templeId, 'REPORT_VIEW')")
     @Operation(summary = "Daily collection: units and amount per item for orders placed on a date in India. Cancelled orders are left out")
     public ApiResponse<CollectionReportResponse> collection(
             @PathVariable Long templeId, @RequestParam @DateTimeFormat(iso = ISO.DATE) LocalDate date,

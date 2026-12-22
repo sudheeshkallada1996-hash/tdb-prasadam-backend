@@ -32,4 +32,8 @@ public class Counter extends VersionedEntity {
     public String getCode() {
         return code;
     }
+
+    public String getName() {
+        return name;
+    }
 }

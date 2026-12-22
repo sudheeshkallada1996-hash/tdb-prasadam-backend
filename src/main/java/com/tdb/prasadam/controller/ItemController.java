@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -34,6 +35,7 @@ public class ItemController {
     }
 
     @PostMapping
+    @PreAuthorize("@access.has(#templeId, 'ITEM_MANAGE')")
     @Operation(summary = "Add a prasadam item. Send an Idempotency-Key so a retry returns the same item instead of failing")
     public ResponseEntity<ApiResponse<ItemResponse>> create(
             @PathVariable Long templeId,
@@ -56,6 +58,7 @@ public class ItemController {
     }
 
     @PatchMapping("/{itemId}")
+    @PreAuthorize("@access.has(#templeId, 'ITEM_MANAGE')")
     @Operation(summary = "Change an item's name, price, daily limit or active flag")
     public ApiResponse<ItemResponse> update(@PathVariable Long templeId, @PathVariable Long itemId,
                                             @RequestBody @Valid UpdateItemRequest request,
@@ -64,6 +67,7 @@ public class ItemController {
     }
 
     @DeleteMapping("/{itemId}/daily-limit")
+    @PreAuthorize("@access.has(#templeId, 'ITEM_MANAGE')")
     @Operation(summary = "Remove an item's daily limit. Dates with their own limit keep it")
     public ApiResponse<ItemResponse> removeDailyLimit(@PathVariable Long templeId, @PathVariable Long itemId,
                                                       @RequestAttribute(RequestIdFilter.ATTRIBUTE) String requestId) {

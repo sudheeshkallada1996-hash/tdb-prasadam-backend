@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.util.List;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.format.annotation.DateTimeFormat.ISO;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -39,6 +40,7 @@ public class InventoryController {
     }
 
     @PutMapping("/{itemId}/{date}/limit")
+    @PreAuthorize("@access.has(#templeId, 'ITEM_MANAGE')")
     @Operation(summary = "Set an item's limit for one date, in place of its daily limit. Zero closes bookings")
     public ApiResponse<StockResponse> setLimit(@PathVariable Long templeId, @PathVariable Long itemId,
                                                @PathVariable @DateTimeFormat(iso = ISO.DATE) LocalDate date,
@@ -48,6 +50,7 @@ public class InventoryController {
     }
 
     @DeleteMapping("/{itemId}/{date}/limit")
+    @PreAuthorize("@access.has(#templeId, 'ITEM_MANAGE')")
     @Operation(summary = "Remove the date's own limit so the item's daily limit applies again")
     public ApiResponse<StockResponse> removeLimit(@PathVariable Long templeId, @PathVariable Long itemId,
                                                   @PathVariable @DateTimeFormat(iso = ISO.DATE) LocalDate date,

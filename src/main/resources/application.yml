@@ -44,6 +44,18 @@ management:
 
 prasadam:
   business-zone: Asia/Kolkata
+  auth:
+    # At least 32 random characters. Startup fails without it.
+    jwt-secret: ${JWT_SECRET:}
+    access-token-ttl: 15m
+    refresh-token-ttl: 30d
+    otp:
+      ttl: 5m
+      max-attempts: 5
+      resend-after: 60s
+      max-per-hour: 5
+      # Set only in the local and test profiles. There is no SMS provider yet.
+      fixed-code: ""
 
 logging:
   pattern:

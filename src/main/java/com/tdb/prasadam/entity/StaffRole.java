@@ -4,5 +4,7 @@ package com.tdb.prasadam.entity;
 public enum StaffRole {
     COUNTER_STAFF,
     MANAGER,
-    FINANCE
+    FINANCE,
+    /** Everything a manager can do, plus giving and removing staff roles. */
+    ADMIN
 }
