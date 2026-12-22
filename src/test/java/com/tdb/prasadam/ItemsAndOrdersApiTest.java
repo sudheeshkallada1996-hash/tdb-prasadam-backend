@@ -161,6 +161,22 @@ class ItemsAndOrdersApiTest extends ApiTestSupport {
     }
 
     @Test
+    void unreadableBodiesSayWhetherAFieldOrTheJsonIsWrong() throws Exception {
+        long temple = temple();
+
+        var wrongField = send("POST", temple, "/items", "{\"name\":\"Ghee\",\"price\":10,\"daily_limit\":9}");
+        failed(wrongField, 400, "INVALID_JSON", "daily_limit");
+        assertThat(wrongField.body().path("message").asText()).isEqualTo("The request body could not be read");
+
+        for (String broken : List.of("", "{\"name\":")) {
+            var reply = send("POST", temple, "/items", broken);
+            failed(reply, 400, "INVALID_JSON", null);
+            assertThat(reply.body().path("message").asText()).isEqualTo("Missing or invalid JSON body");
+            assertThat(reply.body().path("errors").size()).isEqualTo(0);
+        }
+    }
+
+    @Test
     void missingRecordsReturn404WithinTheirTemple() throws Exception {
         long temple = temple();
         long other = temple();

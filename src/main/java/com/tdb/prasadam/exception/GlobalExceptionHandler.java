@@ -74,7 +74,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             return error(status, "VALIDATION_ERROR", "Invalid request", errors, headers, request);
         }
         if (ex instanceof HttpMessageNotReadableException) {
-            return error(status, "INVALID_JSON", "Missing or invalid JSON body", jsonErrors(ex.getCause()), headers, request);
+            Map<String, String> errors = jsonErrors(ex.getCause());
+            String message = errors.isEmpty() ? "Missing or invalid JSON body" : "The request body could not be read";
+            return error(status, "INVALID_JSON", message, errors, headers, request);
         }
         HttpStatus known = HttpStatus.resolve(status.value());
         String code = known == null ? "HTTP_ERROR" : known.name();
