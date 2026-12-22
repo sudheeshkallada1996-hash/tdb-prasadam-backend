@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.tdb.prasadam.catalogue.Counter;
-import com.tdb.prasadam.catalogue.CounterRepository;
-import com.tdb.prasadam.catalogue.Temple;
-import com.tdb.prasadam.catalogue.TempleRepository;
+import com.tdb.prasadam.entity.Counter;
+import com.tdb.prasadam.entity.Temple;
+import com.tdb.prasadam.repository.CounterRepository;
+import com.tdb.prasadam.repository.TempleRepository;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -84,8 +84,8 @@ abstract class ApiTestSupport {
         assertThat(reply.status()).isEqualTo(status);
         assertThat(reply.body().path("success").asBoolean(true)).isFalse();
         assertThat(reply.body().path("code").asText()).isEqualTo(code);
-        assertThat(reply.body().path("message").asText().isBlank()).isFalse();
-        assertThat(reply.body().path("requestId").asText().isBlank()).isFalse();
+        assertThat(reply.body().path("message").asText()).isNotBlank();
+        assertThat(reply.body().path("requestId").asText()).isNotBlank();
         if (field != null) {
             assertThat(reply.body().path("errors").has(field)).isTrue();
         }

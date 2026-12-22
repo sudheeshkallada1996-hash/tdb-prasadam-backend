@@ -44,7 +44,7 @@ class ItemsAndOrdersApiTest extends ApiTestSupport {
 
         failed(reply, 422, "ITEM_NOT_AVAILABLE", "lines[1].itemId");
         assertThat(jdbc.queryForObject("select count(*) from orders where temple_id = ?", Long.class, temple))
-                .isEqualTo(0L);
+                .isZero();
     }
 
     @Test

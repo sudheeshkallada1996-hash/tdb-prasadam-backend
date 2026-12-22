@@ -1,5 +1,7 @@
 package com.tdb.prasadam.exception;
 
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 
@@ -7,7 +9,7 @@ import org.springframework.http.HttpStatus;
 public class BusinessException extends RuntimeException {
     private final HttpStatus status;
     private final String code;
-    private final Map<String, String> errors;
+    private final HashMap<String, String> errors;
 
     public BusinessException(HttpStatus status, String code, String message) {
         this(status, code, message, Map.of());
@@ -18,7 +20,7 @@ public class BusinessException extends RuntimeException {
         super(message);
         this.status = status;
         this.code = code;
-        this.errors = Map.copyOf(errors);
+        this.errors = new HashMap<>(errors);
     }
 
     public HttpStatus status() {
@@ -30,6 +32,6 @@ public class BusinessException extends RuntimeException {
     }
 
     public Map<String, String> errors() {
-        return errors;
+        return Collections.unmodifiableMap(errors);
     }
 }

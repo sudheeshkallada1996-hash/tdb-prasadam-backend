@@ -139,7 +139,7 @@ For direct IDE development, import `pom.xml` with JDK 21 and run `com.tdb.prasad
 
 ## Backend package layout
 
-All packages are under `src/main/java/com/tdb/prasadam`. Tests mirror the same layers in `src/test/java`.
+All packages are under `src/main/java/com/tdb/prasadam`. Unit tests mirror the same layers in `src/test/java`. Tests that start the whole application sit at the root of the test package.
 
 | Package | Responsibility |
 | --- | --- |
@@ -154,18 +154,30 @@ All packages are under `src/main/java/com/tdb/prasadam`. Tests mirror the same l
 | `exception` | Handle business and HTTP failures consistently |
 | `filter` | Generate and propagate request IDs |
 | `config` | Configure JSON, JPA auditing, OpenAPI and the business clock |
-| `identity` | Business module for accounts, temple roles, OTP challenges and refresh sessions |
-| `catalogue` | Business module for temples, collection counters and items |
-| `orders` | Business module for pre-orders and their lines |
-| `inventory` | Business module for daily limits and booked stock |
 
-The layer packages above hold shared code. New features go in one package per business module, which keeps its own controllers, services, entities and repositories together.
+```text
+com.tdb.prasadam
+├── controller      ItemController, OrderController, InventoryController, StatusController
+├── dto
+│   ├── request     CreateItemRequest, UpdateItemRequest, PlaceOrderRequest, SetLimitRequest
+│   └── response    ItemResponse, OrderResponse, StockResponse, ApiResponse, ErrorResponse, ServiceInfo
+├── service         ItemService, OrderService, InventoryService, StatusService (interfaces)
+│   └── impl        ItemServiceImpl, OrderServiceImpl, InventoryServiceImpl, StatusServiceImpl, BookingWindow
+├── repository      One repository per table that the services use
+├── entity          Temple, Counter, Item, PrasadamOrder, OrderLine, Account, RoleAssignment and others
+├── mapper          ItemMapper, OrderMapper
+├── exception       Business exceptions and GlobalExceptionHandler
+├── filter          RequestIdFilter
+└── config          JSON, JPA auditing, OpenAPI and time
+```
 
-For `GET /api/v1/status`, Spring injects `StatusServiceImpl` into the `StatusService` constructor parameter of `StatusController`. The service uses the configured clock to compute the business date and returns `ServiceInfo`. The controller wraps it with the request ID. This endpoint needs no database query. The request DTO, repository and mapper packages contain package documentation until the first feature uses them.
+A request flows from controller to service interface, service implementation, repository and database. Controllers never call repositories, and entities never leave the service layer.
+
+For `GET /api/v1/status`, Spring injects `StatusServiceImpl` into the `StatusService` constructor parameter of `StatusController`. The service uses the configured clock to compute the business date and returns `ServiceInfo`. The controller wraps it with the request ID. This endpoint needs no database query.
 
 ## Adding a backend feature
 
-For example, put `ItemController`, `ItemService`, `Item` and `ItemRepository` in `catalogue` and inject the service through the controller constructor. Keep HTTP annotations in the controller. Place transactions on the service methods and expose DTOs instead of JPA entities. Add tests for the service rules separately from the controller tests.
+For example, define `ItemService` in `service`, implement it in `service.impl.ItemServiceImpl` and inject the interface through the `ItemController` constructor. Keep HTTP annotations in the controller. Place transactions on the implementation methods and expose DTOs instead of JPA entities. Add tests for the service rules separately from the controller tests.
 
 Use `BaseEntity` for JPA records with generated identity, UTC creation and update times, and creator and editor fields. The auditor uses the servlet principal or falls back to `system`. Extend `VersionedEntity` when updates need optimistic locking. SQL migrations must declare the corresponding columns. Direct SQL writes must populate their own audit fields.
 

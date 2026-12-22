@@ -3,15 +3,15 @@ package com.tdb.prasadam;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.tdb.prasadam.catalogue.Temple;
-import com.tdb.prasadam.catalogue.TempleRepository;
-import com.tdb.prasadam.identity.Account;
-import com.tdb.prasadam.identity.AccountRepository;
-import com.tdb.prasadam.identity.OtpChallenge;
-import com.tdb.prasadam.identity.RefreshSession;
-import com.tdb.prasadam.identity.RoleAssignment;
-import com.tdb.prasadam.identity.RoleAssignmentRepository;
-import com.tdb.prasadam.identity.StaffRole;
+import com.tdb.prasadam.entity.Account;
+import com.tdb.prasadam.entity.OtpChallenge;
+import com.tdb.prasadam.entity.RefreshSession;
+import com.tdb.prasadam.entity.RoleAssignment;
+import com.tdb.prasadam.entity.StaffRole;
+import com.tdb.prasadam.entity.Temple;
+import com.tdb.prasadam.repository.AccountRepository;
+import com.tdb.prasadam.repository.RoleAssignmentRepository;
+import com.tdb.prasadam.repository.TempleRepository;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.UUID;
@@ -54,7 +54,7 @@ class IdentitySchemaTest {
         assertThat(found.isActive()).isTrue();
         assertThat(found.getFullName()).isNull();
         assertThat(found.getCreatedBy()).isEqualTo("system");
-        assertThat(roles.findByAccountIdAndRevokedAtIsNull(found.getId()).size()).isEqualTo(0);
+        assertThat(roles.findByAccountIdAndRevokedAtIsNull(found.getId())).isEmpty();
     }
 
     @Test
@@ -109,7 +109,7 @@ class IdentitySchemaTest {
         jdbc.update("update otp_challenges set superseded_at = now() where id = ?", first);
         UUID second = challenge(phone);
 
-        assertThat(second.equals(first)).isFalse();
+        assertThat(second).isNotEqualTo(first);
         rejected(() -> jdbc.update("update otp_challenges set consumed_at = now() where id = ?", first));
     }
 

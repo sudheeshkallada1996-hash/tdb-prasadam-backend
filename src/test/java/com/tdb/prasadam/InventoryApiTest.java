@@ -77,7 +77,7 @@ class InventoryApiTest extends ApiTestSupport {
                 "lines[1].quantity");
 
         stock(temple, aravana, tomorrow(), 0, 10);
-        assertThat(orderedUnits(aravana)).isEqualTo(0L);
+        assertThat(orderedUnits(aravana)).isZero();
     }
 
     @Test
@@ -159,7 +159,7 @@ class InventoryApiTest extends ApiTestSupport {
         });
 
         stock(temple, id, tomorrow(), 0, 5);
-        assertThat(orderedUnits(id)).isEqualTo(0L);
+        assertThat(orderedUnits(id)).isZero();
     }
 
     private interface Attempt {
