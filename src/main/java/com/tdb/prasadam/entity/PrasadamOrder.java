@@ -15,6 +15,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "orders")
@@ -46,6 +48,7 @@ public class PrasadamOrder extends VersionedEntity {
     @Column(name = "client_key", updatable = false, length = 64)
     private String clientKey;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "request_hash", updatable = false, length = 64)
     private String requestHash;
 
