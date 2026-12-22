@@ -143,13 +143,20 @@ class ItemsAndOrdersApiTest extends ApiTestSupport {
 
     @Test
     void errorsStayJsonWhenTheCallerAsksForAnotherFormat() throws Exception {
-        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/temples/-1/items"))
+        var valid = getAsXml(temple());
+        var missing = getAsXml(-1);
+
+        assertThat(valid.statusCode()).isEqualTo(406);
+        assertThat(valid.body()).contains("\"code\":\"NOT_ACCEPTABLE\"");
+        assertThat(missing.statusCode()).isEqualTo(404);
+        assertThat(missing.body()).contains("\"code\":\"NOT_FOUND\"");
+    }
+
+    private HttpResponse<String> getAsXml(long temple) throws Exception {
+        var request = HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + port + "/api/v1/temples/" + temple + "/items"))
                 .header("Accept", "application/xml").build();
-
-        var response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
-
-        assertThat(response.statusCode()).isEqualTo(406);
-        assertThat(response.body()).contains("\"code\":\"NOT_ACCEPTABLE\"");
+        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     @Test
