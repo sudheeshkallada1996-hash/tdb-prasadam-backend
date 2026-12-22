@@ -3,6 +3,7 @@ package com.tdb.prasadam;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.tdb.prasadam.entity.Counter;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -48,6 +49,102 @@ class InventoryApiTest extends ApiTestSupport {
         assertThat(statuses.stream().filter(s -> s == 409).count()).isEqualTo(15L);
         assertThat(orderedUnits(id)).isEqualTo(5L);
         stock(temple, id, tomorrow(), 5, 0);
+    }
+
+    @Test
+    void itemLimitOfFiveWithFourOrderedRejectsTwoAndAcceptsOne() throws Exception {
+        long temple = temple();
+        long id = itemWithLimit(temple, 5);
+        assertThat(order(temple, line(id, 4)).status()).isEqualTo(201);
+
+        failed(order(temple, line(id, 2)), 409, "INSUFFICIENT_STOCK", "lines[0].quantity");
+        assertThat(order(temple, line(id, 1)).status()).isEqualTo(201);
+        stock(temple, id, tomorrow(), 5, 0);
+    }
+
+    @Test
+    void twentySimultaneousFirstOrdersAgainstAnItemLimitOfFiveSellExactlyFive() throws Exception {
+        long temple = temple();
+        counters.save(new Counter(temple, "SANNIDHANAM", "Sannidhanam"));
+        long id = itemWithLimit(temple, 5);
+
+        // Nothing has been ordered yet, so the requests also race to create the day's stock row.
+        var statuses = together(20, i -> send("POST", temple, "/orders", orderBody("Lakshmi", "9876543210",
+                tomorrow(), i % 2 == 0 ? "PAMBA" : "SANNIDHANAM", line(id, 1))).status());
+
+        assertThat(statuses.stream().filter(s -> s == 201).count()).isEqualTo(5L);
+        assertThat(statuses.stream().filter(s -> s == 409).count()).isEqualTo(15L);
+        assertThat(orderedUnits(id)).isEqualTo(5L);
+        stock(temple, id, tomorrow(), 5, 0);
+    }
+
+    @Test
+    void theFirstOrderOfTheDayIsCheckedToo() throws Exception {
+        long temple = temple();
+        long id = itemWithLimit(temple, 5);
+
+        var rejected = order(temple, line(id, 6));
+
+        failed(rejected, 409, "INSUFFICIENT_STOCK", "lines[0].quantity");
+        assertThat(rejected.raw()).contains("Only 5 left for " + tomorrow());
+        stock(temple, id, tomorrow(), 0, 5);
+    }
+
+    @Test
+    void itemLimitAppliesToEachDateUnlessTheDateHasItsOwn() throws Exception {
+        long temple = temple();
+        long id = itemWithLimit(temple, 5);
+        String festival = LocalDate.parse(tomorrow()).plusDays(1).toString();
+        String quiet = LocalDate.parse(tomorrow()).plusDays(2).toString();
+        limit(temple, id, festival, 8);
+        limit(temple, id, quiet, 2);
+
+        assertThat(order(temple, line(id, 5)).status()).isEqualTo(201);
+        assertThat(orderFor(temple, festival, line(id, 8)).status()).isEqualTo(201);
+        failed(orderFor(temple, quiet, line(id, 3)), 409, "INSUFFICIENT_STOCK", "lines[0].quantity");
+
+        // Without its own limit the busy date falls back to 5, which 8 bookings already exceed.
+        assertThat(send("DELETE", temple, limitPath(id, festival), null).status()).isEqualTo(200);
+        stock(temple, id, festival, 8, 0);
+        failed(orderFor(temple, festival, line(id, 1)), 409, "INSUFFICIENT_STOCK", "lines[0].quantity");
+    }
+
+    @Test
+    void loweringTheItemLimitKeepsOrdersAndStopsNewOnes() throws Exception {
+        long temple = temple();
+        long id = itemWithLimit(temple, 5);
+        assertThat(order(temple, line(id, 4)).status()).isEqualTo(201);
+
+        assertThat(send("PATCH", temple, "/items/" + id, "{\"dailyLimit\":3}").status()).isEqualTo(200);
+        assertThat(order(temple, line(id, 1)).raw()).contains("Sold out for " + tomorrow());
+        stock(temple, id, tomorrow(), 4, 0);
+
+        var unlimited = send("DELETE", temple, "/items/" + id + "/daily-limit", null);
+        assertThat(unlimited.status()).isEqualTo(200);
+        assertThat(unlimited.body().at("/data/dailyLimit").isNull()).isTrue();
+        assertThat(order(temple, line(id, 1)).status()).isEqualTo(201);
+        assertThat(view(temple, id, tomorrow()).path("available").isNull()).isTrue();
+    }
+
+    @Test
+    void itemLimitIsOptionalValidatedAndUntouchedByOtherChanges() throws Exception {
+        long temple = temple();
+        long id = itemWithLimit(temple, 0);
+        assertThat(order(temple, line(id, 1)).raw()).contains("Sold out");
+
+        for (String bad : List.of("-1", "1000001")) {
+            failed(send("PATCH", temple, "/items/" + id, "{\"dailyLimit\":" + bad + "}"),
+                    400, "VALIDATION_ERROR", "dailyLimit");
+            failed(send("POST", temple, "/items", "{\"name\":\"Ghee\",\"price\":10,\"dailyLimit\":" + bad + "}"),
+                    400, "VALIDATION_ERROR", "dailyLimit");
+        }
+        failed(send("PATCH", temple, "/items/" + id, "{\"dailyLimit\":2.5}"), 400, "INVALID_JSON", null);
+        failed(send("DELETE", temple(), "/items/" + id + "/daily-limit", null), 404, "NOT_FOUND", null);
+
+        var renamed = send("PATCH", temple, "/items/" + id, "{\"name\":\"Aravana tin\"}");
+        assertThat(renamed.body().at("/data/dailyLimit").asInt(-1)).isEqualTo(0);
+        var plain = send("POST", temple, "/items", itemBody("Ghee", "10", true));
+        assertThat(plain.body().at("/data/dailyLimit").isNull()).isTrue();
     }
 
     @Test
@@ -205,6 +302,18 @@ class InventoryApiTest extends ApiTestSupport {
             }
             return results;
         }
+    }
+
+    private long itemWithLimit(long temple, int limit) throws Exception {
+        var reply = send("POST", temple, "/items",
+                "{\"name\":\"Aravana\",\"price\":100,\"dailyLimit\":" + limit + "}");
+        assertThat(reply.status()).isEqualTo(201);
+        assertThat(reply.body().at("/data/dailyLimit").asInt(-1)).isEqualTo(limit);
+        return reply.body().at("/data/id").asLong();
+    }
+
+    private Reply orderFor(long temple, String date, String lines) throws Exception {
+        return send("POST", temple, "/orders", orderBody("Lakshmi", "9876543210", date, "PAMBA", lines));
     }
 
     private static String limitPath(long item, String date) {

@@ -46,9 +46,10 @@ All routes start with `/api/v1/temples/{templeId}`. On a fresh local database, S
 
 | Route | Purpose |
 | --- | --- |
-| `POST /items` | Add an item with a name, price and optional active flag |
+| `POST /items` | Add an item with a name, price, optional daily limit and optional active flag |
 | `GET /items` | List items, including inactive ones |
-| `PATCH /items/{itemId}` | Change the name, price or active flag |
+| `PATCH /items/{itemId}` | Change the name, price, daily limit or active flag |
+| `DELETE /items/{itemId}/daily-limit` | Make the item unlimited |
 | `POST /orders` | Place an order |
 | `GET /orders` | Search orders by collection date, status and phone |
 | `GET /orders/{orderId}` | Get an order |
@@ -113,27 +114,30 @@ curl -s "$API/orders?status=CONFIRMED&size=20&page=1"
 
 A separate date and status index was tried and dropped, because it saved almost nothing over the date index. Very deep pages are slower, since PostgreSQL steps over the earlier rows: page 10,000 took about 110 ms. `beforeId` stays fast at any depth.
 
-## Inventory
+## Daily limits
 
-Stock is tracked per item and collection date, and shared by all counters of a temple. The routes start with `/api/v1/temples/{templeId}`.
+An item can have a daily limit, such as 500 tins of Aravana. It applies to every collection date separately and is shared by all orders for that date, whichever counter they are for. A single date can have its own limit instead, for example a higher one for a festival. The routes start with `/api/v1/temples/{templeId}`.
 
 | Route | Purpose |
 | --- | --- |
+| `PATCH /items/{itemId}` with `dailyLimit` | Set the item's limit for every date |
+| `DELETE /items/{itemId}/daily-limit` | Make the item unlimited |
+| `PUT /inventory/{itemId}/{date}/limit` | Give one date its own limit |
+| `DELETE /inventory/{itemId}/{date}/limit` | Return the date to the item's limit |
 | `GET /inventory?date=2026-12-28` | Show the limit, booked and available units of every item |
-| `PUT /inventory/{itemId}/{date}/limit` | Set the daily limit. Zero closes bookings |
-| `DELETE /inventory/{itemId}/{date}/limit` | Remove the limit |
 
 ```sh
 API=http://127.0.0.1:8080/api/v1/temples/1
 DAY=$(TZ=Asia/Kolkata date +%F)
-curl -s -X PUT $API/inventory/1/$DAY/limit -H 'Content-Type: application/json' -d '{"dailyLimit": 5}'
+curl -s -X PATCH $API/items/1 -H 'Content-Type: application/json' -d '{"dailyLimit": 5}'
 curl -s "$API/inventory?date=$DAY"
 ```
 
-- A date without a limit is **unlimited**. Its bookings are still counted.
+- An item without a limit is **unlimited**. Its bookings are still counted. A limit of zero closes sales.
 - An order that does not fit returns 409 `INSUFFICIENT_STOCK` with the units left, and nothing is saved.
-- A limit cannot go below the units already booked (409 `LIMIT_BELOW_BOOKED`).
-- One SQL statement checks and books each item, inside the order's transaction. Items are locked in ID order to avoid deadlocks. A database check also blocks overselling.
+- Lowering the item's limit never cancels orders. Dates already above it take no new ones.
+- A date's own limit cannot go below the units already booked (409 `LIMIT_BELOW_BOOKED`).
+- One SQL statement checks and books each item, inside the order's transaction. Items are locked in ID order to avoid deadlocks. For a date with its own limit, a database check also blocks overselling.
 - An order that waits over 3 seconds for a locked row, or 5 seconds for a database connection, returns 503 `BUSY`. Nothing is saved, so it is safe to retry.
 - Walk-in and emergency shares, production, payment holds and cancellation are not built yet.
 
@@ -231,7 +235,8 @@ The [CI workflow](.github/workflows/ci.yml) runs the full integration suite and 
 | `feature/p1-items` | Items and orders |
 | To be decided | Sign-in and access control |
 | `feature/p2-ordersearch` | Staff search, indexes and pagination |
-| `feature/p3-smart-inventory` | Demand planning, allocations, reservations and concurrent order tests |
+| `feature/p3-daily-limits` | Optional daily limit per item, safe under simultaneous orders |
+| To be decided | Demand planning, walk-in and emergency shares, payment holds |
 | `feature/p4-cancellation-reports` | Cancellations, collection, audit and IST reporting |
 
 Create each branch from the latest `main` after the preceding PR merges. Add the PR link to its row, fill in the [PR template](.github/pull_request_template.md) and address at least one line-specific review comment before merging.

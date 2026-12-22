@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -46,10 +47,17 @@ public class ItemController {
     }
 
     @PatchMapping("/{itemId}")
-    @Operation(summary = "Change an item's name, price or active flag")
+    @Operation(summary = "Change an item's name, price, daily limit or active flag")
     public ApiResponse<ItemResponse> update(@PathVariable Long templeId, @PathVariable Long itemId,
                                             @RequestBody @Valid UpdateItemRequest request,
                                             @RequestAttribute(RequestIdFilter.ATTRIBUTE) String requestId) {
         return ApiResponse.ok(itemService.update(templeId, itemId, request), requestId);
+    }
+
+    @DeleteMapping("/{itemId}/daily-limit")
+    @Operation(summary = "Remove an item's daily limit. Dates with their own limit keep it")
+    public ApiResponse<ItemResponse> removeDailyLimit(@PathVariable Long templeId, @PathVariable Long itemId,
+                                                      @RequestAttribute(RequestIdFilter.ATTRIBUTE) String requestId) {
+        return ApiResponse.ok(itemService.removeDailyLimit(templeId, itemId), requestId);
     }
 }

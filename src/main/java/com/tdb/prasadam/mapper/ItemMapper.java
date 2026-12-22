@@ -7,6 +7,6 @@ public final class ItemMapper {
     private ItemMapper() {}
 
     public static ItemResponse toResponse(Item item) {
-        return new ItemResponse(item.getId(), item.getName(), item.getPrice(), item.isActive());
+        return new ItemResponse(item.getId(), item.getName(), item.getPrice(), item.getDailyLimit(), item.isActive());
     }
 }

@@ -18,14 +18,19 @@ public class Item extends VersionedEntity {
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal price;
 
+    /** Units per collection date. Null means unlimited. */
+    @Column(name = "daily_limit")
+    private Integer dailyLimit;
+
     @Column(nullable = false)
     private boolean active;
 
     protected Item() {}
 
-    public Item(Long templeId, String name, BigDecimal price, boolean active) {
+    public Item(Long templeId, String name, BigDecimal price, Integer dailyLimit, boolean active) {
         this.templeId = templeId;
         this.name = name;
+        this.dailyLimit = dailyLimit;
         this.active = active;
         changePrice(price);
     }
@@ -39,6 +44,10 @@ public class Item extends VersionedEntity {
         this.price = price.setScale(2);
     }
 
+    public void setDailyLimit(Integer dailyLimit) {
+        this.dailyLimit = dailyLimit;
+    }
+
     public void setActive(boolean active) {
         this.active = active;
     }
@@ -49,6 +58,10 @@ public class Item extends VersionedEntity {
 
     public BigDecimal getPrice() {
         return price;
+    }
+
+    public Integer getDailyLimit() {
+        return dailyLimit;
     }
 
     public boolean isActive() {
