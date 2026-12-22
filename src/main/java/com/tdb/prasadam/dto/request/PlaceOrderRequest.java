@@ -1,5 +1,7 @@
 package com.tdb.prasadam.dto.request;
 
+import com.tdb.prasadam.util.Names;
+import com.tdb.prasadam.util.PhoneNumbers;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -15,12 +17,11 @@ import java.util.List;
 public record PlaceOrderRequest(
         @NotBlank(message = "Devotee name is required")
         @Size(max = 120, message = "Devotee name must be at most 120 characters")
-        @Pattern(regexp = "\\P{Cntrl}*", message = "Devotee name contains invalid characters")
+        @Pattern(regexp = Names.PATTERN, message = Names.MESSAGE)
         String devoteeName,
 
         @NotNull(message = "Phone number is required")
-        @Pattern(regexp = "(?:\\+?91|0)?[ -]?[6-9](?:[ -]?\\d){9}",
-                message = "Enter a valid 10-digit Indian mobile number")
+        @Pattern(regexp = PhoneNumbers.PATTERN, message = PhoneNumbers.MESSAGE)
         String phone,
 
         @NotNull(message = "Collection date is required")

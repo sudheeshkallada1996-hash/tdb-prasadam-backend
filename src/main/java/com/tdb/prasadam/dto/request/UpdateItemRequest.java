@@ -1,5 +1,6 @@
 package com.tdb.prasadam.dto.request;
 
+import com.tdb.prasadam.util.Names;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Pattern;
@@ -9,7 +10,7 @@ import java.math.BigDecimal;
 /** Missing or null fields stay unchanged. */
 public record UpdateItemRequest(
         @Size(max = 120, message = "Name must be at most 120 characters")
-        @Pattern(regexp = "(?=.*\\S)\\P{Cntrl}*", message = "Name must not be blank or contain invalid characters")
+        @Pattern(regexp = Names.PATTERN, message = Names.MESSAGE)
         String name,
 
         @DecimalMin(value = "0.01", message = "Price must be greater than zero")

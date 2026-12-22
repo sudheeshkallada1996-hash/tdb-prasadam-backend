@@ -1,5 +1,6 @@
 package com.tdb.prasadam.dto.request;
 
+import com.tdb.prasadam.util.Names;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
@@ -12,7 +13,7 @@ import java.math.BigDecimal;
 public record CreateItemRequest(
         @NotBlank(message = "Name is required")
         @Size(max = 120, message = "Name must be at most 120 characters")
-        @Pattern(regexp = "\\P{Cntrl}*", message = "Name contains invalid characters")
+        @Pattern(regexp = Names.PATTERN, message = Names.MESSAGE)
         String name,
 
         @NotNull(message = "Price is required")
