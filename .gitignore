@@ -1,12 +1,29 @@
+# Java builds and local diagnostics
 target/
+*.log
+*.hprof
+*.jfr
+hs_err_pid*.log
+
+# Local configuration, signing keys and database backups
 .env
 .env.*
 !.env.example
-*.log
 *.pem
 *.key
 *.p12
 *.jks
+*.pgpass
+*.dump
+*.sql.gz
+
+# React dependencies and generated files
+node_modules/
+dist/
+coverage/
+.vite/
+
+# IDE and operating system files
 .idea/
 *.iml
 .vscode/

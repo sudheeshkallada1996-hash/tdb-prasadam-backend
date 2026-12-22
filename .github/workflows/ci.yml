@@ -1,6 +1,10 @@
 name: Backend checks
 
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -20,9 +24,8 @@ jobs:
         run: ./mvnw -B -ntp verify
       - name: Check platform-thread fallback
         run: ./mvnw -B -ntp -Dspring.threads.virtual.enabled=false -Dtest=PrasadamApplicationTest test
-      - name: Check Compose and build the image
-        env:
-          DB_PASSWORD: ci-validation-only
+      - name: Start the Docker stack and verify database readiness
         run: |
-          docker compose config --quiet
-          docker compose build api
+          trap 'docker compose down' EXIT
+          ./start-local.sh
+          curl -fsS http://127.0.0.1:8080/actuator/health/readiness
