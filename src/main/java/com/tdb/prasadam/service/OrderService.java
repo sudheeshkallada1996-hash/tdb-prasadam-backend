@@ -11,6 +11,9 @@ public interface OrderService {
     /** Books stock and saves the order together, or changes nothing. */
     OrderResponse place(Long templeId, PlaceOrderRequest request);
 
+    /** Cancels a confirmed order and gives back its stock. Cancelling a cancelled order changes nothing. */
+    OrderResponse cancel(Long templeId, Long orderId);
+
     OrderResponse get(Long templeId, Long orderId);
 
     /** Lists a temple's orders, newest first. */

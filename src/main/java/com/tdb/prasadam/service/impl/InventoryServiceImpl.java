@@ -77,6 +77,13 @@ public class InventoryServiceImpl implements InventoryService {
         return stock.find(itemId, date);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void release(LocalDate date, Map<Long, Integer> quantities) {
+        // Same item order as booking, so a cancel and an order on the same items cannot deadlock.
+        new TreeMap<>(quantities).forEach((itemId, quantity) -> stock.release(itemId, date, quantity));
+    }
+
     private void requireItem(Long templeId, Long itemId) {
         if (items.findByIdAndTempleId(itemId, templeId).isEmpty()) {
             throw new ResourceNotFoundException("Item not found");

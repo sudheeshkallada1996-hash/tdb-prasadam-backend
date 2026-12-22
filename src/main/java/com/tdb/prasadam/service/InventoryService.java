@@ -19,4 +19,7 @@ public interface InventoryService {
     StockResponse setLimit(Long templeId, Long itemId, LocalDate date, int limit);
 
     StockResponse removeLimit(Long templeId, Long itemId, LocalDate date);
+
+    /** Gives back the units of a cancelled order for one collection date, inside the caller's transaction. */
+    void release(LocalDate date, Map<Long, Integer> quantities);
 }

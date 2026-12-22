@@ -52,6 +52,14 @@ public class DailyStockRepository {
                 """).param(ITEM_ID, itemId).param(DATE, date).param("quantity", quantity).update() == 1;
     }
 
+    /** Gives back units of a cancelled order. Their row already exists because the units were booked on it. */
+    public void release(Long itemId, LocalDate date, int quantity) {
+        jdbc.sql("""
+                update daily_stock set booked = booked - :quantity, updated_at = now()
+                where item_id = :itemId and stock_date = :date
+                """).param(ITEM_ID, itemId).param(DATE, date).param("quantity", quantity).update();
+    }
+
     /** Returns false and changes nothing when more units are already booked. */
     public boolean setLimit(Long itemId, LocalDate date, int limit) {
         return jdbc.sql("""

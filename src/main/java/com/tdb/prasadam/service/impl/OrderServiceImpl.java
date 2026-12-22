@@ -7,8 +7,10 @@ import com.tdb.prasadam.dto.response.OrderSummaryResponse;
 import com.tdb.prasadam.dto.response.PageResponse;
 import com.tdb.prasadam.entity.Counter;
 import com.tdb.prasadam.entity.Item;
+import com.tdb.prasadam.entity.OrderStatus;
 import com.tdb.prasadam.entity.PrasadamOrder;
 import com.tdb.prasadam.exception.BusinessException;
+import com.tdb.prasadam.exception.ConflictException;
 import com.tdb.prasadam.exception.ResourceNotFoundException;
 import com.tdb.prasadam.mapper.OrderMapper;
 import com.tdb.prasadam.repository.CounterRepository;
@@ -67,6 +69,25 @@ public class OrderServiceImpl implements OrderService {
         request.lines().forEach(line -> quantities.merge(line.itemId(), line.quantity(), Integer::sum));
         bookStock(request, quantities);
         quantities.forEach((itemId, quantity) -> order.addLine(available.get(itemId), quantity));
+        return OrderMapper.toResponse(orders.saveAndFlush(order));
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse cancel(Long templeId, Long orderId) {
+        // The row lock makes two cancels of one order wait, so the second sees CANCELLED and releases nothing.
+        PrasadamOrder order = orders.findForUpdate(orderId, templeId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+        if (order.getStatus() == OrderStatus.CANCELLED) {
+            return OrderMapper.toResponse(order);
+        }
+        if (order.getStatus() == OrderStatus.COLLECTED) {
+            throw new ConflictException("ORDER_NOT_CANCELLABLE", "A collected order cannot be cancelled");
+        }
+        var quantities = new LinkedHashMap<Long, Integer>();
+        order.getLines().forEach(line -> quantities.merge(line.getItemId(), line.getQuantity(), Integer::sum));
+        inventory.release(order.getCollectionDate(), quantities);
+        order.cancel();
         return OrderMapper.toResponse(orders.saveAndFlush(order));
     }
 

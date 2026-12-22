@@ -39,6 +39,13 @@ public class OrderController {
         return ApiResponse.ok(orderService.place(templeId, request), requestId);
     }
 
+    @PostMapping("/{orderId}/cancel")
+    @Operation(summary = "Cancel a confirmed order and free its daily limit. Cancelling again changes nothing")
+    public ApiResponse<OrderResponse> cancel(@PathVariable Long templeId, @PathVariable Long orderId,
+                                             @RequestAttribute(RequestIdFilter.ATTRIBUTE) String requestId) {
+        return ApiResponse.ok(orderService.cancel(templeId, orderId), requestId);
+    }
+
     @GetMapping
     @Operation(summary = "Search a temple's orders by collection date, status and phone, newest first")
     public ApiResponse<PageResponse<OrderSummaryResponse>> search(

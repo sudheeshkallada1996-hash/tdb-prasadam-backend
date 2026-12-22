@@ -64,6 +64,14 @@ public class PrasadamOrder extends VersionedEntity {
         total = total.add(line.getLineTotal());
     }
 
+    /** Only a confirmed order can be cancelled. The caller gives back its stock first. */
+    public void cancel() {
+        if (status != OrderStatus.CONFIRMED) {
+            throw new IllegalStateException("Only a confirmed order can be cancelled");
+        }
+        status = OrderStatus.CANCELLED;
+    }
+
     public Long getTempleId() {
         return templeId;
     }
