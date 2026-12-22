@@ -1,5 +1,7 @@
-package com.tdb.prasadam.identity;
+package com.tdb.prasadam.repository;
 
+import com.tdb.prasadam.entity.RoleAssignment;
+import com.tdb.prasadam.entity.StaffRole;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 

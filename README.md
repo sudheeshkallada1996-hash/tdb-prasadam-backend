@@ -2,9 +2,9 @@
 
 Java 21 · Spring Boot 3.5.16 · Maven Wrapper · PostgreSQL 17 · Flyway
 
-A Spring Boot service for temple prasadam pre-orders, walk-in sales and daily inventory. The initial backend exposes service information, Swagger documentation and database health checks. It includes shared JSON error handling, request tracing and JPA audit support. The [feature roadmap](#planned-pull-requests) lists the planned business endpoints.
+A Spring Boot service for temple prasadam pre-orders, walk-in sales and daily inventory. It manages a temple's prasadam items and takes pre-orders. It includes shared JSON error handling, request tracing and JPA audit support. The [feature roadmap](#planned-pull-requests) lists the planned work.
 
-Spring MVC uses Java 21 virtual threads by default. Flyway owns schema changes and Hibernate validates the schema. The first startup creates the temple and identity tables. Sign-in endpoints are not available yet.
+Spring MVC uses Java 21 virtual threads by default. Flyway owns schema changes and Hibernate validates the schema. The first startup creates the tables, and the `local` profile adds sample data for Sabarimala. Sign-in endpoints are not available yet.
 
 ## Quick start
 
@@ -40,6 +40,68 @@ curl -i http://127.0.0.1:8080/api/v1/missing
 
 The server generates a unique `X-Request-ID` per request. Look up the matching `requestId` in the response and logs. API timestamps use UTC. Successful application responses carry a `data` field. Errors contain an HTTP status, stable code, message and an `errors` object keyed by field name. Actuator and OpenAPI use their own native formats.
 
+## Items and orders
+
+All routes start with `/api/v1/temples/{templeId}`. On a fresh local database, Sabarimala is temple 1, Aravana (₹100) is item 1 and Appam (₹50) is item 2.
+
+| Route | Purpose |
+| --- | --- |
+| `POST /items` | Add an item with a name, price and optional active flag |
+| `GET /items` | List items, including inactive ones |
+| `PATCH /items/{itemId}` | Change the name, price or active flag |
+| `POST /orders` | Place an order |
+| `GET /orders/{orderId}` | Get an order |
+
+```sh
+API=http://127.0.0.1:8080/api/v1/temples/1
+DAY=$(TZ=Asia/Kolkata date +%F)
+curl -s $API/items
+
+# 2 Aravana + 1 Appam: 201 with a total of 250.00
+curl -i -X POST $API/orders -H 'Content-Type: application/json' -d '{
+  "devoteeName": "Lakshmi Nair", "phone": "9876543210",
+  "collectionDate": "'$DAY'", "counterCode": "PAMBA",
+  "lines": [{"itemId": 1, "quantity": 2}, {"itemId": 2, "quantity": 1}]}'
+
+# Deactivate Appam and order it again: 422 ITEM_NOT_AVAILABLE
+curl -s -X PATCH $API/items/2 -H 'Content-Type: application/json' -d '{"active": false}'
+curl -i -X POST $API/orders -H 'Content-Type: application/json' -d '{
+  "devoteeName": "Lakshmi Nair", "phone": "9876543210",
+  "collectionDate": "'$DAY'", "counterCode": "PAMBA",
+  "lines": [{"itemId": 2, "quantity": 1}]}'
+```
+
+- The server calculates totals from its own prices. Each line keeps the item name and price at purchase.
+- Phone numbers must be Indian mobiles and are stored as `+91` followed by 10 digits.
+- The collection date runs from today in India to one year ahead.
+- Repeated items in an order are combined. An order has at most 50 lines of 1 to 1,000 units each.
+- Orders are confirmed immediately. There are no payments or duplicate-submission checks yet.
+- Temples and counters have no API yet. Outside the `local` profile, add them with SQL.
+
+## Inventory
+
+Stock is tracked per item and collection date, and shared by all counters of a temple. The routes start with `/api/v1/temples/{templeId}`.
+
+| Route | Purpose |
+| --- | --- |
+| `GET /inventory?date=2026-12-28` | Show the limit, booked and available units of every item |
+| `PUT /inventory/{itemId}/{date}/limit` | Set the daily limit. Zero closes bookings |
+| `DELETE /inventory/{itemId}/{date}/limit` | Remove the limit |
+
+```sh
+API=http://127.0.0.1:8080/api/v1/temples/1
+DAY=$(TZ=Asia/Kolkata date +%F)
+curl -s -X PUT $API/inventory/1/$DAY/limit -H 'Content-Type: application/json' -d '{"dailyLimit": 5}'
+curl -s "$API/inventory?date=$DAY"
+```
+
+- A date without a limit is **unlimited**. Its bookings are still counted.
+- An order that does not fit returns 409 `INSUFFICIENT_STOCK` with the units left, and nothing is saved.
+- A limit cannot go below the units already booked (409 `LIMIT_BELOW_BOOKED`).
+- One SQL statement checks and books each item, inside the order's transaction. Items are locked in ID order to avoid deadlocks. A database check also blocks overselling.
+- An order that waits over 3 seconds for a locked row returns 503 `BUSY`. Nothing is saved, so it is safe to retry.
+- Walk-in and emergency shares, production, payment holds and cancellation are not built yet.
+
 ## Inspect or stop the stack
 
 ```sh
@@ -70,14 +132,14 @@ For direct IDE development, import `pom.xml` with JDK 21 and run `com.tdb.prasad
 
 - No profile is active by default, so a deployment cannot fall back to local settings. Startup fails until one is chosen. Compose selects `local` and injects database settings from its service configuration.
 - `test` uses the database container supplied by the integration test.
-- `prod` disables Swagger and OpenAPI and requires explicit database connection settings. Use runtime secret management. Authentication and deployment hardening are future work. Keep this foundation local.
+- `prod` disables Swagger and OpenAPI and requires explicit database connection settings. Use runtime secret management. Authentication and deployment hardening are future work. Without sign-in, anyone who can reach the API can change items and read orders, so keep it local.
 - `DB_POOL_SIZE` sets the maximum number of database connections per API instance (default 10). `SPRING_THREADS_VIRTUAL_ENABLED=false` selects platform threads.
 - PostgreSQL connections allow 3 seconds for locks and 15 seconds per statement. The pool waits up to 5 seconds for a connection.
 - Put versioned SQL scripts in `src/main/resources/db/migration`. Use the package layout below for new features.
 
 ## Backend package layout
 
-All packages are under `src/main/java/com/tdb/prasadam`. Tests mirror the same layers in `src/test/java`.
+All packages are under `src/main/java/com/tdb/prasadam`. Unit tests mirror the same layers in `src/test/java`. Tests that start the whole application sit at the root of the test package.
 
 | Package | Responsibility |
 | --- | --- |
@@ -92,16 +154,30 @@ All packages are under `src/main/java/com/tdb/prasadam`. Tests mirror the same l
 | `exception` | Handle business and HTTP failures consistently |
 | `filter` | Generate and propagate request IDs |
 | `config` | Configure JSON, JPA auditing, OpenAPI and the business clock |
-| `identity` | Business module for accounts, temple roles, OTP challenges and refresh sessions |
-| `catalogue` | Business module for temples, and later counters and items |
 
-The layer packages above hold shared code. New features go in one package per business module, which keeps its own controllers, services, entities and repositories together.
+```text
+com.tdb.prasadam
+├── controller      ItemController, OrderController, InventoryController, StatusController
+├── dto
+│   ├── request     CreateItemRequest, UpdateItemRequest, PlaceOrderRequest, SetLimitRequest
+│   └── response    ItemResponse, OrderResponse, StockResponse, ApiResponse, ErrorResponse, ServiceInfo
+├── service         ItemService, OrderService, InventoryService, StatusService (interfaces)
+│   └── impl        ItemServiceImpl, OrderServiceImpl, InventoryServiceImpl, StatusServiceImpl, BookingWindow
+├── repository      One repository per table that the services use
+├── entity          Temple, Counter, Item, PrasadamOrder, OrderLine, Account, RoleAssignment and others
+├── mapper          ItemMapper, OrderMapper
+├── exception       Business exceptions and GlobalExceptionHandler
+├── filter          RequestIdFilter
+└── config          JSON, JPA auditing, OpenAPI and time
+```
 
-For `GET /api/v1/status`, Spring injects `StatusServiceImpl` into the `StatusService` constructor parameter of `StatusController`. The service uses the configured clock to compute the business date and returns `ServiceInfo`. The controller wraps it with the request ID. This endpoint needs no database query. The request DTO, repository and mapper packages contain package documentation until the first feature uses them.
+A request flows from controller to service interface, service implementation, repository and database. Controllers never call repositories, and entities never leave the service layer.
+
+For `GET /api/v1/status`, Spring injects `StatusServiceImpl` into the `StatusService` constructor parameter of `StatusController`. The service uses the configured clock to compute the business date and returns `ServiceInfo`. The controller wraps it with the request ID. This endpoint needs no database query.
 
 ## Adding a backend feature
 
-For example, put `ItemController`, `ItemService`, `Item` and `ItemRepository` in `catalogue` and inject the service through the controller constructor. Keep HTTP annotations in the controller. Place transactions on the service methods and expose DTOs instead of JPA entities. Add tests for the service rules separately from the controller tests.
+For example, define `ItemService` in `service`, implement it in `service.impl.ItemServiceImpl` and inject the interface through the `ItemController` constructor. Keep HTTP annotations in the controller. Place transactions on the implementation methods and expose DTOs instead of JPA entities. Add tests for the service rules separately from the controller tests.
 
 Use `BaseEntity` for JPA records with generated identity, UTC creation and update times, and creator and editor fields. The auditor uses the servlet principal or falls back to `system`. Extend `VersionedEntity` when updates need optimistic locking. SQL migrations must declare the corresponding columns. Direct SQL writes must populate their own audit fields.
 
@@ -115,7 +191,8 @@ The [CI workflow](.github/workflows/ci.yml) runs the full integration suite and 
 
 | Branch | Scope |
 | --- | --- |
-| `feature/p1-items-orders` | Catalogue, orders and access control |
+| `feature/p1-items` | Items and orders |
+| To be decided | Sign-in and access control |
 | `feature/p2-order-search` | Staff search, indexes, historical data and pagination |
 | `feature/p3-smart-inventory` | Demand planning, allocations, reservations and concurrent order tests |
 | `feature/p4-cancellation-reports` | Cancellations, collection, audit and IST reporting |

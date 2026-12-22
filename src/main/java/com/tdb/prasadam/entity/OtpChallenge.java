@@ -1,4 +1,4 @@
-package com.tdb.prasadam.identity;
+package com.tdb.prasadam.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

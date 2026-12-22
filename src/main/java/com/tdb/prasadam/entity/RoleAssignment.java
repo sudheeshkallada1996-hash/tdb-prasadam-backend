@@ -1,6 +1,5 @@
-package com.tdb.prasadam.identity;
+package com.tdb.prasadam.entity;
 
-import com.tdb.prasadam.entity.VersionedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

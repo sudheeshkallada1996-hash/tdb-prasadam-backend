@@ -1,5 +1,6 @@
 package com.tdb.prasadam.exception;
 
+import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -7,6 +8,7 @@ import com.tdb.prasadam.filter.RequestIdFilter;
 import com.tdb.prasadam.dto.response.ErrorResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -22,16 +24,36 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    private static final String UNIQUE_VIOLATION = "23505";
+    private static final String LOCK_TIMEOUT = "55P03";
+    private static final String DEADLOCK = "40P01";
 
     @ExceptionHandler(BusinessException.class)
     ResponseEntity<Object> business(BusinessException ex, WebRequest request) {
-        return error(ex.status(), ex.code(), ex.getMessage(), Map.of(), HttpHeaders.EMPTY, request);
+        return error(ex.status(), ex.code(), ex.getMessage(), ex.errors(), HttpHeaders.EMPTY, request);
     }
 
     @ExceptionHandler(OptimisticLockingFailureException.class)
     ResponseEntity<Object> concurrentEdit(WebRequest request) {
         return error(HttpStatus.CONFLICT, "STALE_VERSION", "The record changed. Reload and try again.",
                 Map.of(), HttpHeaders.EMPTY, request);
+    }
+
+    /** Uses PostgreSQL error codes because Spring has no specific exception for a lock timeout. */
+    @ExceptionHandler(DataAccessException.class)
+    ResponseEntity<Object> database(DataAccessException ex, WebRequest request) {
+        String state = ex.getMostSpecificCause() instanceof SQLException sql ? sql.getSQLState() : null;
+        if (UNIQUE_VIOLATION.equals(state)) {
+            return error(HttpStatus.CONFLICT, "DUPLICATE_RECORD", "This record already exists",
+                    Map.of(), HttpHeaders.EMPTY, request);
+        }
+        if (LOCK_TIMEOUT.equals(state) || DEADLOCK.equals(state)) {
+            // The transaction rolled back, so the caller can safely retry.
+            log.warn("Request gave up on a database lock, SQL state {}", state);
+            return error(HttpStatus.SERVICE_UNAVAILABLE, "BUSY", "The service is busy. Try again shortly.",
+                    Map.of(), HttpHeaders.EMPTY, request);
+        }
+        return unexpected(ex, request);
     }
 
     @Override
