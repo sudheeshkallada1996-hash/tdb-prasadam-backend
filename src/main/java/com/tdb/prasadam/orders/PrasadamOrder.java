@@ -1,0 +1,101 @@
+package com.tdb.prasadam.orders;
+
+import com.tdb.prasadam.catalogue.Counter;
+import com.tdb.prasadam.catalogue.Item;
+import com.tdb.prasadam.entity.VersionedEntity;
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
+import jakarta.persistence.Table;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+
+@Entity
+@Table(name = "orders")
+public class PrasadamOrder extends VersionedEntity {
+
+    @Column(name = "temple_id", nullable = false, updatable = false)
+    private Long templeId;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "counter_id", nullable = false, updatable = false)
+    private Counter counter;
+
+    @Column(name = "devotee_name", nullable = false, updatable = false, length = 120)
+    private String devoteeName;
+
+    @Column(nullable = false, updatable = false, length = 16)
+    private String phone;
+
+    @Column(name = "collection_date", nullable = false, updatable = false)
+    private LocalDate collectionDate;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 32)
+    private OrderStatus status = OrderStatus.CONFIRMED;
+
+    @Column(nullable = false, updatable = false, precision = 16, scale = 2)
+    private BigDecimal total = BigDecimal.ZERO.setScale(2);
+
+    @OneToMany(mappedBy = "order", cascade = CascadeType.PERSIST)
+    @OrderBy("id")
+    private List<OrderLine> lines = new ArrayList<>();
+
+    protected PrasadamOrder() {}
+
+    public PrasadamOrder(Long templeId, Counter counter, String devoteeName, String phone, LocalDate collectionDate) {
+        this.templeId = templeId;
+        this.counter = counter;
+        this.devoteeName = devoteeName;
+        this.phone = phone;
+        this.collectionDate = collectionDate;
+    }
+
+    /** Copies the current name and price, and keeps the total in step. */
+    public void addLine(Item item, int quantity) {
+        var line = new OrderLine(this, item, quantity);
+        lines.add(line);
+        total = total.add(line.getLineTotal());
+    }
+
+    public Long getTempleId() {
+        return templeId;
+    }
+
+    public Counter getCounter() {
+        return counter;
+    }
+
+    public String getDevoteeName() {
+        return devoteeName;
+    }
+
+    public String getPhone() {
+        return phone;
+    }
+
+    public LocalDate getCollectionDate() {
+        return collectionDate;
+    }
+
+    public OrderStatus getStatus() {
+        return status;
+    }
+
+    public BigDecimal getTotal() {
+        return total;
+    }
+
+    public List<OrderLine> getLines() {
+        return List.copyOf(lines);
+    }
+}

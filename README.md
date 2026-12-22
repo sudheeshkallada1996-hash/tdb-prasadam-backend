@@ -2,9 +2,9 @@
 
 Java 21 · Spring Boot 3.5.16 · Maven Wrapper · PostgreSQL 17 · Flyway
 
-A Spring Boot service for temple prasadam pre-orders, walk-in sales and daily inventory. The initial backend exposes service information, Swagger documentation and database health checks. It includes shared JSON error handling, request tracing and JPA audit support. The [feature roadmap](#planned-pull-requests) lists the planned business endpoints.
+A Spring Boot service for temple prasadam pre-orders, walk-in sales and daily inventory. It manages a temple's prasadam items and takes pre-orders. It includes shared JSON error handling, request tracing and JPA audit support. The [feature roadmap](#planned-pull-requests) lists the planned work.
 
-Spring MVC uses Java 21 virtual threads by default. Flyway owns schema changes and Hibernate validates the schema. The first startup creates the temple and identity tables. Sign-in endpoints are not available yet.
+Spring MVC uses Java 21 virtual threads by default. Flyway owns schema changes and Hibernate validates the schema. The first startup creates the tables, and the `local` profile adds sample data for Sabarimala. Sign-in endpoints are not available yet.
 
 ## Quick start
 
@@ -40,6 +40,44 @@ curl -i http://127.0.0.1:8080/api/v1/missing
 
 The server generates a unique `X-Request-ID` per request. Look up the matching `requestId` in the response and logs. API timestamps use UTC. Successful application responses carry a `data` field. Errors contain an HTTP status, stable code, message and an `errors` object keyed by field name. Actuator and OpenAPI use their own native formats.
 
+## Items and orders
+
+All routes start with `/api/v1/temples/{templeId}`. On a fresh local database, Sabarimala is temple 1, Aravana (₹100) is item 1 and Appam (₹50) is item 2.
+
+| Route | Purpose |
+| --- | --- |
+| `POST /items` | Add an item with a name, price and optional active flag |
+| `GET /items` | List items, including inactive ones |
+| `PATCH /items/{itemId}` | Change the name, price or active flag |
+| `POST /orders` | Place an order |
+| `GET /orders/{orderId}` | Get an order |
+
+```sh
+API=http://127.0.0.1:8080/api/v1/temples/1
+DAY=$(TZ=Asia/Kolkata date +%F)
+curl -s $API/items
+
+# 2 Aravana + 1 Appam: 201 with a total of 250.00
+curl -i -X POST $API/orders -H 'Content-Type: application/json' -d '{
+  "devoteeName": "Lakshmi Nair", "phone": "9876543210",
+  "collectionDate": "'$DAY'", "counterCode": "PAMBA",
+  "lines": [{"itemId": 1, "quantity": 2}, {"itemId": 2, "quantity": 1}]}'
+
+# Deactivate Appam and order it again: 422 ITEM_NOT_AVAILABLE
+curl -s -X PATCH $API/items/2 -H 'Content-Type: application/json' -d '{"active": false}'
+curl -i -X POST $API/orders -H 'Content-Type: application/json' -d '{
+  "devoteeName": "Lakshmi Nair", "phone": "9876543210",
+  "collectionDate": "'$DAY'", "counterCode": "PAMBA",
+  "lines": [{"itemId": 2, "quantity": 1}]}'
+```
+
+- The server calculates totals from its own prices. Each line keeps the item name and price at purchase.
+- Phone numbers must be Indian mobiles and are stored as `+91` followed by 10 digits.
+- The collection date runs from today in India to one year ahead.
+- Repeated items in an order are combined. An order has at most 50 lines of 1 to 1,000 units each.
+- Orders are confirmed immediately. There are no stock limits, payments or duplicate-submission checks yet.
+- Temples and counters have no API yet. Outside the `local` profile, add them with SQL.
+
 ## Inspect or stop the stack
 
 ```sh
@@ -70,7 +108,7 @@ For direct IDE development, import `pom.xml` with JDK 21 and run `com.tdb.prasad
 
 - No profile is active by default, so a deployment cannot fall back to local settings. Startup fails until one is chosen. Compose selects `local` and injects database settings from its service configuration.
 - `test` uses the database container supplied by the integration test.
-- `prod` disables Swagger and OpenAPI and requires explicit database connection settings. Use runtime secret management. Authentication and deployment hardening are future work. Keep this foundation local.
+- `prod` disables Swagger and OpenAPI and requires explicit database connection settings. Use runtime secret management. Authentication and deployment hardening are future work. Without sign-in, anyone who can reach the API can change items and read orders, so keep it local.
 - `DB_POOL_SIZE` sets the maximum number of database connections per API instance (default 10). `SPRING_THREADS_VIRTUAL_ENABLED=false` selects platform threads.
 - PostgreSQL connections allow 3 seconds for locks and 15 seconds per statement. The pool waits up to 5 seconds for a connection.
 - Put versioned SQL scripts in `src/main/resources/db/migration`. Use the package layout below for new features.
@@ -93,7 +131,8 @@ All packages are under `src/main/java/com/tdb/prasadam`. Tests mirror the same l
 | `filter` | Generate and propagate request IDs |
 | `config` | Configure JSON, JPA auditing, OpenAPI and the business clock |
 | `identity` | Business module for accounts, temple roles, OTP challenges and refresh sessions |
-| `catalogue` | Business module for temples, and later counters and items |
+| `catalogue` | Business module for temples, collection counters and items |
+| `orders` | Business module for pre-orders and their lines |
 
 The layer packages above hold shared code. New features go in one package per business module, which keeps its own controllers, services, entities and repositories together.
 
@@ -115,7 +154,8 @@ The [CI workflow](.github/workflows/ci.yml) runs the full integration suite and 
 
 | Branch | Scope |
 | --- | --- |
-| `feature/p1-items-orders` | Catalogue, orders and access control |
+| `feature/p1-items` | Items and orders |
+| To be decided | Sign-in and access control |
 | `feature/p2-order-search` | Staff search, indexes, historical data and pagination |
 | `feature/p3-smart-inventory` | Demand planning, allocations, reservations and concurrent order tests |
 | `feature/p4-cancellation-reports` | Cancellations, collection, audit and IST reporting |

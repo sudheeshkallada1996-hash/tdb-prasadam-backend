@@ -1,5 +1,6 @@
 package com.tdb.prasadam.exception;
 
+import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -7,6 +8,7 @@ import com.tdb.prasadam.filter.RequestIdFilter;
 import com.tdb.prasadam.dto.response.ErrorResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -22,16 +24,27 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    private static final String UNIQUE_VIOLATION = "23505";
 
     @ExceptionHandler(BusinessException.class)
     ResponseEntity<Object> business(BusinessException ex, WebRequest request) {
-        return error(ex.status(), ex.code(), ex.getMessage(), Map.of(), HttpHeaders.EMPTY, request);
+        return error(ex.status(), ex.code(), ex.getMessage(), ex.errors(), HttpHeaders.EMPTY, request);
     }
 
     @ExceptionHandler(OptimisticLockingFailureException.class)
     ResponseEntity<Object> concurrentEdit(WebRequest request) {
         return error(HttpStatus.CONFLICT, "STALE_VERSION", "The record changed. Reload and try again.",
                 Map.of(), HttpHeaders.EMPTY, request);
+    }
+
+    /** Only a duplicate is the caller's conflict. Other violations are defects and stay a logged 500. */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ResponseEntity<Object> integrityViolation(DataIntegrityViolationException ex, WebRequest request) {
+        if (ex.getMostSpecificCause() instanceof SQLException sql && UNIQUE_VIOLATION.equals(sql.getSQLState())) {
+            return error(HttpStatus.CONFLICT, "DUPLICATE_RECORD", "This record already exists",
+                    Map.of(), HttpHeaders.EMPTY, request);
+        }
+        return unexpected(ex, request);
     }
 
     @Override
