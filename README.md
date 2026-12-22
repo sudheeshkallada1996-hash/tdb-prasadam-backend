@@ -50,6 +50,7 @@ All routes start with `/api/v1/temples/{templeId}`. On a fresh local database, S
 | `GET /items` | List items, including inactive ones |
 | `PATCH /items/{itemId}` | Change the name, price or active flag |
 | `POST /orders` | Place an order |
+| `GET /orders` | Search orders by collection date, status and phone |
 | `GET /orders/{orderId}` | Get an order |
 
 ```sh
@@ -77,6 +78,41 @@ curl -i -X POST $API/orders -H 'Content-Type: application/json' -d '{
 - Repeated items in an order are combined. An order has at most 50 lines of 1 to 1,000 units each.
 - Orders are confirmed immediately. There are no payments or duplicate-submission checks yet.
 - Temples and counters have no API yet. Outside the `local` profile, add them with SQL.
+
+## Order search
+
+`GET /api/v1/temples/{templeId}/orders` lists a temple's orders, newest first. All parameters are optional and filters combine.
+
+| Parameter | Meaning |
+| --- | --- |
+| `collectionDate` | Collection date, such as `2026-12-28` |
+| `status` | `CONFIRMED`, `COLLECTED` or `CANCELLED` |
+| `phone` | The devotee's full number, with or without `+91` |
+| `page`, `size` | Page from 1 and size up to 100. Defaults are 1 and 20 |
+| `upToId` | The `upToId` returned with page 1 |
+
+```sh
+API=http://127.0.0.1:8080/api/v1/temples/1
+curl -s "$API/orders?phone=9876543210"
+curl -s "$API/orders?status=CONFIRMED&size=20&page=1"
+```
+
+- Send the `upToId` from page 1 with every later page. New orders then cannot push earlier results onto the next page.
+- `hasNext` says whether another page follows. There is no total, because counting would read every matching order.
+- An order whose status changes while someone is paging a status filter can still move later results.
+- Orders cannot be marked collected or cancelled through the API yet.
+
+`V4` adds one index per search. Each query below was run on PostgreSQL 16 with 500,000 orders, first page of 20.
+
+| Search | Before | After | Index used |
+| --- | --- | --- | --- |
+| Phone | 35.8 ms, table scan | 0.3 ms | `orders_temple_phone` |
+| Collection date | 35.9 ms | 0.3 ms | `orders_temple_date` |
+| Date and status | 32.4 ms, table scan | 0.3 ms | `orders_temple_date` |
+| Status with no matches | 65.0 ms | 0.1 ms | `orders_temple_status` |
+| All orders of a small temple | 31.2 ms, table scan | 0.2 ms | `orders_temple_newest` |
+
+A separate date and status index was tried and dropped, because it saved almost nothing over the date index. Very deep pages are slower, since PostgreSQL steps over the earlier rows: page 10,000 took about 110 ms.
 
 ## Inventory
 
@@ -154,12 +190,13 @@ All packages are under `src/main/java/com/tdb/prasadam`. Unit tests mirror the s
 | `exception` | Handle business and HTTP failures consistently |
 | `filter` | Generate and propagate request IDs |
 | `config` | Configure JSON, JPA auditing, OpenAPI and the business clock |
+| `util` | Shared helpers such as phone number formatting |
 
 ```text
 com.tdb.prasadam
 ├── controller      ItemController, OrderController, InventoryController, StatusController
 ├── dto
-│   ├── request     CreateItemRequest, UpdateItemRequest, PlaceOrderRequest, SetLimitRequest
+│   ├── request     CreateItemRequest, UpdateItemRequest, PlaceOrderRequest, SetLimitRequest, OrderSearchRequest
 │   └── response    ItemResponse, OrderResponse, StockResponse, ApiResponse, ErrorResponse, ServiceInfo
 ├── service         ItemService, OrderService, InventoryService, StatusService (interfaces)
 │   └── impl        ItemServiceImpl, OrderServiceImpl, InventoryServiceImpl, StatusServiceImpl, BookingWindow
@@ -168,6 +205,7 @@ com.tdb.prasadam
 ├── mapper          ItemMapper, OrderMapper
 ├── exception       Business exceptions and GlobalExceptionHandler
 ├── filter          RequestIdFilter
+├── util            PhoneNumbers
 └── config          JSON, JPA auditing, OpenAPI and time
 ```
 
@@ -193,7 +231,7 @@ The [CI workflow](.github/workflows/ci.yml) runs the full integration suite and 
 | --- | --- |
 | `feature/p1-items` | Items and orders |
 | To be decided | Sign-in and access control |
-| `feature/p2-order-search` | Staff search, indexes, historical data and pagination |
+| `feature/p2-ordersearch` | Staff search, indexes and pagination |
 | `feature/p3-smart-inventory` | Demand planning, allocations, reservations and concurrent order tests |
 | `feature/p4-cancellation-reports` | Cancellations, collection, audit and IST reporting |
 
