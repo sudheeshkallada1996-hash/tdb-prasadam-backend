@@ -14,4 +14,6 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     List<Item> findByTempleIdAndIdIn(Long templeId, Collection<Long> ids);
 
     Optional<Item> findByTempleIdAndNameIgnoreCase(Long templeId, String name);
+
+    Optional<Item> findByTempleIdAndClientKey(Long templeId, String clientKey);
 }

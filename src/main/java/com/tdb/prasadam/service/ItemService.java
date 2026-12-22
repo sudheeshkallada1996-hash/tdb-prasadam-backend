@@ -7,7 +7,8 @@ import java.util.List;
 
 /** Manages the prasadam items a temple offers. */
 public interface ItemService {
-    ItemResponse create(Long templeId, CreateItemRequest request);
+    /** Creates an item. With an Idempotency-Key, a retry returns the first item instead of failing. */
+    CreatedItem create(Long templeId, String idempotencyKey, CreateItemRequest request);
 
     List<ItemResponse> list(Long templeId);
 

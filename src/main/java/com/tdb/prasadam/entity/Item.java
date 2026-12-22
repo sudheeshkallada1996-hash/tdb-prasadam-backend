@@ -25,13 +25,28 @@ public class Item extends VersionedEntity {
     @Column(nullable = false)
     private boolean active;
 
+    /** The Idempotency-Key the item was created with, if any. */
+    @Column(name = "client_key", updatable = false, length = 64)
+    private String clientKey;
+
+    /** A hash of what the create request said, to spot a reused key with different details. */
+    @Column(name = "request_hash", updatable = false, length = 64)
+    private String requestHash;
+
     protected Item() {}
 
     public Item(Long templeId, String name, BigDecimal price, Integer dailyLimit, boolean active) {
+        this(templeId, name, price, dailyLimit, active, null, null);
+    }
+
+    public Item(Long templeId, String name, BigDecimal price, Integer dailyLimit, boolean active,
+                String clientKey, String requestHash) {
         this.templeId = templeId;
         this.name = name;
         this.dailyLimit = dailyLimit;
         this.active = active;
+        this.clientKey = clientKey;
+        this.requestHash = requestHash;
         changePrice(price);
     }
 
@@ -66,5 +81,13 @@ public class Item extends VersionedEntity {
 
     public boolean isActive() {
         return active;
+    }
+
+    public String getClientKey() {
+        return clientKey;
+    }
+
+    public String getRequestHash() {
+        return requestHash;
     }
 }
