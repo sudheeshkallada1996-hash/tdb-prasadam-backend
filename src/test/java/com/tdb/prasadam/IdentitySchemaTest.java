@@ -97,7 +97,7 @@ class IdentitySchemaTest {
         rejected(() -> jdbc.update("""
                 insert into role_assignments
                     (account_id, temple_id, role, created_at, updated_at, created_by, updated_by)
-                values (?, ?, 'ADMIN', now(), now(), 'test', 'test')""", account, temple));
+                values (?, ?, 'PRIEST', now(), now(), 'test', 'test')""", account, temple));
     }
 
     @Test

@@ -156,7 +156,9 @@ class ItemsAndOrdersApiTest extends ApiTestSupport {
     private HttpResponse<String> getAsXml(long temple) throws Exception {
         var request = HttpRequest.newBuilder(
                         URI.create("http://127.0.0.1:" + port + "/api/v1/temples/" + temple + "/items"))
-                .header("Accept", "application/xml").build();
+                .header("Accept", "application/xml")
+                .header("Authorization", "Bearer " + adminToken)
+                .build();
         return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
     }
 
@@ -187,7 +189,8 @@ class ItemsAndOrdersApiTest extends ApiTestSupport {
         failed(send("GET", other, "/orders/" + orderId, null), 404, "NOT_FOUND", null);
         failed(send("PATCH", other, "/items/" + id, "{\"active\":false}"), 404, "NOT_FOUND", null);
         failed(send("GET", -1, "/items", null), 404, "NOT_FOUND", null);
-        failed(order(-1, line(id, 1)), 404, "NOT_FOUND", null);
+        // Nobody has a role at a temple that does not exist, so another person's phone is refused first.
+        failed(order(-1, line(id, 1)), 403, "FORBIDDEN", "phone");
         failed(send("GET", temple, "/orders/abc", null), 400, "BAD_REQUEST", null);
     }
 

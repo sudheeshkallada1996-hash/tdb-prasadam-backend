@@ -20,6 +20,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.lang.NonNull;
 import org.springframework.lang.Nullable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -38,6 +39,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     ResponseEntity<Object> business(BusinessException ex, WebRequest request) {
         log.info("refused code={} status={}", ex.code(), ex.status().value());
         return error(ex.status(), ex.code(), ex.getMessage(), ex.errors(), HttpHeaders.EMPTY, request);
+    }
+
+    /** Thrown by @PreAuthorize inside the controller call, so the security filters do not see it. */
+    @ExceptionHandler(AccessDeniedException.class)
+    ResponseEntity<Object> forbidden(WebRequest request) {
+        log.info("refused code=FORBIDDEN status=403");
+        return error(HttpStatus.FORBIDDEN, "FORBIDDEN", "You are not allowed to do this",
+                Map.of(), HttpHeaders.EMPTY, request);
     }
 
     @ExceptionHandler(OptimisticLockingFailureException.class)

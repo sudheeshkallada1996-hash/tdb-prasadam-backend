@@ -1,4 +1,11 @@
 
+prasadam:
+  auth:
+    jwt-secret: test-profile-secret-not-used-anywhere-else
+    otp:
+      resend-after: 0s
+      fixed-code: "123456"
+
 springdoc:
   api-docs:
     enabled: true

@@ -3,10 +3,15 @@ package com.tdb.prasadam;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.tdb.prasadam.entity.Account;
+import com.tdb.prasadam.repository.AccountRepository;
+import com.tdb.prasadam.security.AccessTokens;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,6 +48,37 @@ class PrasadamApplicationTest {
 
     @Autowired
     TestRestTemplate http;
+    @Autowired
+    AccountRepository accounts;
+    @Autowired
+    AccessTokens tokens;
+
+    @BeforeEach
+    void signIn() {
+        String token = tokens.issue(accounts.save(new Account(ApiTestSupport.randomPhone())).getId());
+        http.getRestTemplate().setInterceptors(List.of((request, body, execution) -> {
+            request.getHeaders().setBearerAuth(token);
+            return execution.execute(request, body);
+        }));
+    }
+
+    @Test
+    void anythingNotListedAsPublicNeedsAToken() {
+        http.getRestTemplate().setInterceptors(List.of());
+        for (String path : new String[]{"/unknown", "/test/virtual", "/api/v1/temples/1/items"}) {
+            var response = http.getForEntity(path, JsonNode.class);
+            verifyFailure(response, 401, "UNAUTHENTICATED");
+            assertThat(response.getHeaders().getFirst("WWW-Authenticate")).isEqualTo("Bearer");
+        }
+    }
+
+    @Test
+    void theWebPagesNeedNoToken() {
+        http.getRestTemplate().setInterceptors(List.of());
+        for (String path : new String[]{"/", "/app.js", "/app.css"}) {
+            assertThat(http.getForEntity(path, String.class).getStatusCode().value()).isEqualTo(200);
+        }
+    }
 
     @Test
     void readinessIncludesDatabase() {

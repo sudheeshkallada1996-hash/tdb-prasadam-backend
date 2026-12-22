@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Only this site's own script and style may run. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>TDB Prasadam</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <h1>TDB Prasadam</h1>
+  <div id="account" class="row" hidden>
+    <label>Temple <select id="temple"></select></label>
+    <span id="who"></span>
+    <button type="button" id="signOut">Sign out</button>
+  </div>
+</header>
+<nav id="tabs" aria-label="Sections" hidden></nav>
+<p id="message" role="status" aria-live="polite"></p>
+
+<main>
+  <section id="login">
+    <h2>Sign in</h2>
+    <form id="loginForm" class="stack">
+      <label>Username <input name="username" autocomplete="username" required maxlength="32"></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="72"></label>
+      <button>Sign in</button>
+    </form>
+    <p><button type="button" id="showRegister">Create an account</button></p>
+  </section>
+
+  <section id="register" hidden>
+    <h2>Create an account</h2>
+    <form id="registerForm" class="stack">
+      <label>Mobile number <input name="phone" type="tel" autocomplete="tel" required></label>
+      <button type="button" id="sendCode">Send code</button>
+      <label>6-digit code <input name="code" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9]{6}"></label>
+      <label>Username <input name="username" autocomplete="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9._\-]+"></label>
+      <label>Password (at least 8 characters) <input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="72"></label>
+      <button>Create account</button>
+    </form>
+    <p><button type="button" id="showLogin">Back to sign in</button></p>
+  </section>
+
+  <section id="stock" hidden>
+    <h2>Items and stock</h2>
+    <p class="row"><label>Collection date <input type="date" id="stockDate"></label></p>
+    <div id="stockTable"></div>
+    <div id="editArea" class="row" hidden>
+    <form id="editForm">
+      <fieldset>
+        <legend id="editTitle">Edit item</legend>
+        <label>Name <input name="name" required maxlength="120"></label>
+        <label>Price <input name="price" type="number" step="0.01" min="0.01" required></label>
+        <label>Daily limit <input name="dailyLimit" type="number" min="0" step="1" placeholder="no limit"></label>
+        <label><input name="active" type="checkbox"> On sale</label>
+        <button>Save item</button>
+      </fieldset>
+    </form>
+    <form id="limitForm">
+      <fieldset>
+        <legend id="limitTitle">Limit for one date</legend>
+        <label>Units <input name="dateLimit" type="number" min="0" step="1"></label>
+        <button>Set for this date</button>
+        <button type="button" id="clearDateLimit">Use the daily limit</button>
+      </fieldset>
+    </form>
+    </div>
+    <form id="addForm" class="row" hidden>
+      <fieldset>
+        <legend>Add item</legend>
+        <label>Name <input name="name" required maxlength="120"></label>
+        <label>Price <input name="price" type="number" step="0.01" min="0.01" required></label>
+        <label>Daily limit <input name="dailyLimit" type="number" min="0" step="1" placeholder="no limit"></label>
+        <button>Add item</button>
+      </fieldset>
+    </form>
+  </section>
+
+  <section id="book" hidden>
+    <h2>Book prasadam</h2>
+    <form id="bookForm">
+      <p class="row">
+        <label>Devotee name <input name="devoteeName" required maxlength="120"></label>
+        <label>Mobile number <input name="phone" type="tel" required></label>
+        <label>Collection date <input name="collectionDate" type="date" required></label>
+        <label>Counter <select name="counterCode" required></select></label>
+      </p>
+      <div id="bookItems"></div>
+      <p><strong id="bookTotal"></strong></p>
+      <button>Place order</button>
+    </form>
+  </section>
+
+  <section id="orders" hidden>
+    <h2 id="ordersTitle">Orders</h2>
+    <form id="searchForm" class="row">
+      <label>Collection date <input name="collectionDate" type="date"></label>
+      <label>Status <select name="status">
+        <option value="">Any</option>
+        <option value="CONFIRMED">Confirmed</option>
+        <option value="COLLECTED">Collected</option>
+        <option value="CANCELLED">Cancelled</option>
+      </select></label>
+      <label id="searchPhone">Mobile number <input name="phone" type="tel"></label>
+      <button>Search</button>
+    </form>
+    <div id="orderTable"></div>
+    <p class="row">
+      <button type="button" id="previousPage">Previous</button>
+      <span id="pageNumber"></span>
+      <button type="button" id="nextPage">Next</button>
+    </p>
+    <div id="orderDetail"></div>
+  </section>
+
+  <section id="report" hidden>
+    <h2>Collection report</h2>
+    <p>Orders placed on the chosen date. Cancelled orders are left out.</p>
+    <form id="reportForm" class="row">
+      <label>Date <input name="date" type="date" required></label>
+      <button>Show</button>
+    </form>
+    <div id="reportTable"></div>
+  </section>
+
+  <section id="staff" hidden>
+    <h2>Staff</h2>
+    <div id="staffTable"></div>
+    <form id="staffForm" class="row">
+      <fieldset>
+        <legend>Give a role</legend>
+        <label>Mobile number <input name="phone" type="tel" required></label>
+        <label>Role <select name="role">
+          <option value="COUNTER_STAFF">Booking counter</option>
+          <option value="MANAGER">Management</option>
+          <option value="FINANCE">Finance</option>
+          <option value="ADMIN">Admin</option>
+        </select></label>
+        <label>Username <input name="username" autocomplete="off" minlength="3" maxlength="32"></label>
+        <label>Password <input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="72"></label>
+        <button>Give role</button>
+      </fieldset>
+      <p>Fill in username and password to create a login for a new mobile number. Leave both empty if the person already has an account.</p>
+    </form>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

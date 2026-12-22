@@ -4,6 +4,8 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "items")
@@ -30,6 +32,7 @@ public class Item extends VersionedEntity {
     private String clientKey;
 
     /** A hash of what the create request said, to spot a reused key with different details. */
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "request_hash", updatable = false, length = 64)
     private String requestHash;
 

@@ -40,4 +40,8 @@ public record OrderSearchRequest(
         // An unescaped + in a URL arrives as a leading space.
         phone = phone == null ? null : phone.strip();
     }
+
+    public OrderSearchRequest withPhone(String only) {
+        return new OrderSearchRequest(collectionDate, status, only, page, size, beforeId);
+    }
 }

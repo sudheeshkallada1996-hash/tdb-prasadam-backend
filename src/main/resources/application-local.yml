@@ -6,6 +6,15 @@ spring:
   flyway:
     locations: classpath:db/migration,classpath:db/local
 
+# Never use these values outside a developer machine.
+prasadam:
+  auth:
+    access-token-ttl: 1h
+    otp:
+      resend-after: 0s
+      max-per-hour: 100
+      fixed-code: "123456"
+
 springdoc:
   api-docs:
     enabled: true
