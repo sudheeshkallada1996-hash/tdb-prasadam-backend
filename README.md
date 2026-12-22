@@ -4,7 +4,7 @@ Java 21 · Spring Boot 3.5.16 · Maven Wrapper · PostgreSQL 17 · Flyway
 
 A Spring Boot service for temple prasadam pre-orders, walk-in sales and daily inventory. The initial backend exposes service information, Swagger documentation and database health checks. It includes shared JSON error handling, request tracing and JPA audit support. The [feature roadmap](#planned-pull-requests) lists the planned business endpoints.
 
-Spring MVC uses Java 21 virtual threads by default. Flyway owns schema changes and Hibernate validates the schema. The first startup creates only the Flyway history table. A startup message that no migrations were found is expected until PR 1.
+Spring MVC uses Java 21 virtual threads by default. Flyway owns schema changes and Hibernate validates the schema. The first startup creates the temple and identity tables. Sign-in endpoints are not available yet.
 
 ## Quick start
 
@@ -64,11 +64,11 @@ export PATH="$JAVA_HOME/bin:$PATH"
 
 The tests need a running Docker engine. Testcontainers starts isolated PostgreSQL instances and Spring Boot serves HTTP on random ports. Tests cover real thread dispatch, Flyway startup, PostgreSQL timeouts, audit persistence, request IDs, error handling and documentation visibility. Test-only endpoints and the audit probe table are absent from the packaged application.
 
-For direct IDE development, import `pom.xml` with JDK 21 and run `com.tdb.prasadam.PrasadamApplication`. The local profile expects a reachable PostgreSQL database. Set `DB_URL`, `DB_USER` and `DB_PASSWORD` in the run configuration. The local defaults for URL and user are `jdbc:postgresql://localhost:5432/prasadam` and `prasadam`. The Compose database has no host port. Use the Docker startup command above for the self-contained stack.
+For direct IDE development, import `pom.xml` with JDK 21 and run `com.tdb.prasadam.PrasadamApplication`. Set `SPRING_PROFILES_ACTIVE=local`. The local profile expects a reachable PostgreSQL database. Set `DB_URL`, `DB_USER` and `DB_PASSWORD` in the run configuration. The local defaults for URL and user are `jdbc:postgresql://localhost:5432/prasadam` and `prasadam`. The Compose database has no host port. Use the Docker startup command above for the self-contained stack.
 
 ## Configuration
 
-- `local` is the default. Compose injects database settings from its service configuration.
+- No profile is active by default, so a deployment cannot fall back to local settings. Startup fails until one is chosen. Compose selects `local` and injects database settings from its service configuration.
 - `test` uses the database container supplied by the integration test.
 - `prod` disables Swagger and OpenAPI and requires explicit database connection settings. Use runtime secret management. Authentication and deployment hardening are future work. Keep this foundation local.
 - `DB_POOL_SIZE` sets the maximum number of database connections per API instance (default 10). `SPRING_THREADS_VIRTUAL_ENABLED=false` selects platform threads.
@@ -92,12 +92,16 @@ All packages are under `src/main/java/com/tdb/prasadam`. Tests mirror the same l
 | `exception` | Handle business and HTTP failures consistently |
 | `filter` | Generate and propagate request IDs |
 | `config` | Configure JSON, JPA auditing, OpenAPI and the business clock |
+| `identity` | Business module for accounts, temple roles, OTP challenges and refresh sessions |
+| `catalogue` | Business module for temples, and later counters and items |
+
+The layer packages above hold shared code. New features go in one package per business module, which keeps its own controllers, services, entities and repositories together.
 
 For `GET /api/v1/status`, Spring injects `StatusServiceImpl` into the `StatusService` constructor parameter of `StatusController`. The service uses the configured clock to compute the business date and returns `ServiceInfo`. The controller wraps it with the request ID. This endpoint needs no database query. The request DTO, repository and mapper packages contain package documentation until the first feature uses them.
 
 ## Adding a backend feature
 
-For example, define `ItemService` in `service`, implement it with `@Service` in `service.impl.ItemServiceImpl` and inject the interface through the `ItemController` constructor. Keep HTTP annotations in the controller. Place transactions on the implementation methods and expose DTOs instead of JPA entities. Add tests for the service rules separately from the controller tests.
+For example, put `ItemController`, `ItemService`, `Item` and `ItemRepository` in `catalogue` and inject the service through the controller constructor. Keep HTTP annotations in the controller. Place transactions on the service methods and expose DTOs instead of JPA entities. Add tests for the service rules separately from the controller tests.
 
 Use `BaseEntity` for JPA records with generated identity, UTC creation and update times, and creator and editor fields. The auditor uses the servlet principal or falls back to `system`. Extend `VersionedEntity` when updates need optimistic locking. SQL migrations must declare the corresponding columns. Direct SQL writes must populate their own audit fields.
 

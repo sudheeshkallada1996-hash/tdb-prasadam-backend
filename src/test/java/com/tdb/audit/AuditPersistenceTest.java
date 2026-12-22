@@ -26,7 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 // Keep the probe entity outside the application's entity scan. Only this disposable
 // PostgreSQL instance uses Hibernate schema creation in place of Flyway validation.
-@DataJpaTest(properties = {"spring.jpa.hibernate.ddl-auto=create-drop", "spring.flyway.enabled=false"})
+@DataJpaTest(properties = {"spring.jpa.hibernate.ddl-auto=create-drop", "spring.flyway.enabled=false",
+        "spring.data.jpa.repositories.enabled=false"})
 @ActiveProfiles("test")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ContextConfiguration(classes = {PrasadamApplication.class, AuditPersistenceTest.Fixture.class})
