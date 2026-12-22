@@ -2,6 +2,10 @@ package com.tdb.prasadam;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -120,6 +124,32 @@ class ItemsAndOrdersApiTest extends ApiTestSupport {
             assertThat(reply.status()).isEqualTo(201);
             assertThat(reply.body().at("/data/phone").asText()).isEqualTo("+919876543210");
         }
+    }
+
+    @Test
+    void namesNeedAVisibleCharacterInAnyScript() throws Exception {
+        long temple = temple();
+        long id = item(temple, "\u0D05\u0D30\u0D35\u0D23", "100", true);
+
+        for (String blank : List.of("\\u3000", "\\u00a0", "\\u200b", "\\ud800", "...")) {
+            invalid(temple, orderBody(blank, "9876543210", tomorrow(), "PAMBA", line(id, 1)), "devoteeName");
+            failed(send("POST", temple, "/items", itemBody(blank, "90", true)), 400, "VALIDATION_ERROR", "name");
+            failed(send("PATCH", temple, "/items/" + id, "{\"name\":\"" + blank + "\"}"),
+                    400, "VALIDATION_ERROR", "name");
+        }
+        assertThat(send("POST", temple, "/orders", orderBody("\u0D32\u0D15\u0D4D\u0D37\u0D4D\u0D2E\u0D3F",
+                "9876543210", tomorrow(), "PAMBA", line(id, 1))).status()).isEqualTo(201);
+    }
+
+    @Test
+    void errorsStayJsonWhenTheCallerAsksForAnotherFormat() throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/temples/-1/items"))
+                .header("Accept", "application/xml").build();
+
+        var response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+
+        assertThat(response.statusCode()).isEqualTo(406);
+        assertThat(response.body()).contains("\"code\":\"NOT_ACCEPTABLE\"");
     }
 
     @Test

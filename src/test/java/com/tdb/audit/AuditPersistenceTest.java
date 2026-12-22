@@ -5,9 +5,9 @@ import com.tdb.prasadam.entity.VersionedEntity;
 import com.tdb.prasadam.config.JpaConfig;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Table;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -50,7 +50,8 @@ class AuditPersistenceTest {
         private String label;
     }
 
-    @Autowired
+    // Spring registers an autowirable EntityManager only when repositories are enabled.
+    @PersistenceContext
     EntityManager em;
 
     @Test

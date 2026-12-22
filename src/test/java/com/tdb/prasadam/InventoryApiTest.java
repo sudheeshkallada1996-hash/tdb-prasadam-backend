@@ -162,6 +162,26 @@ class InventoryApiTest extends ApiTestSupport {
         assertThat(orderedUnits(id)).isZero();
     }
 
+    @Test
+    void ordersThatCannotGetADatabaseConnectionAreToldToRetry() throws Exception {
+        long temple = temple();
+        long id = item(temple, "Aravana", "100", true);
+        limit(temple, id, tomorrow(), 100);
+
+        // One locked row holds up every connection, so later orders wait for a connection instead.
+        tx.executeWithoutResult(status -> {
+            jdbc.queryForList("select 1 from daily_stock where item_id = ? for update", id);
+            try {
+                var statuses = together(40, i -> order(temple, line(id, 1)).status());
+                assertThat(statuses.stream().filter(s -> s == 503).count()).isEqualTo(40L);
+            } catch (Exception ex) {
+                throw new IllegalStateException(ex);
+            }
+        });
+
+        stock(temple, id, tomorrow(), 0, 100);
+    }
+
     private interface Attempt {
         int run(int index) throws Exception;
     }

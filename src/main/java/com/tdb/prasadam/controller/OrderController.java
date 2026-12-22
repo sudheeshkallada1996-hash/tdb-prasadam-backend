@@ -1,12 +1,16 @@
 package com.tdb.prasadam.controller;
 
+import com.tdb.prasadam.dto.request.OrderSearchRequest;
 import com.tdb.prasadam.dto.request.PlaceOrderRequest;
 import com.tdb.prasadam.dto.response.ApiResponse;
 import com.tdb.prasadam.dto.response.OrderResponse;
+import com.tdb.prasadam.dto.response.OrderSummaryResponse;
+import com.tdb.prasadam.dto.response.PageResponse;
 import com.tdb.prasadam.filter.RequestIdFilter;
 import com.tdb.prasadam.service.OrderService;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -33,6 +37,14 @@ public class OrderController {
                                             @RequestBody @Valid PlaceOrderRequest request,
                                             @RequestAttribute(RequestIdFilter.ATTRIBUTE) String requestId) {
         return ApiResponse.ok(orderService.place(templeId, request), requestId);
+    }
+
+    @GetMapping
+    @Operation(summary = "Search a temple's orders by collection date, status and phone, newest first")
+    public ApiResponse<PageResponse<OrderSummaryResponse>> search(
+            @PathVariable Long templeId, @ParameterObject @Valid OrderSearchRequest request,
+            @RequestAttribute(RequestIdFilter.ATTRIBUTE) String requestId) {
+        return ApiResponse.ok(orderService.search(templeId, request), requestId);
     }
 
     @GetMapping("/{orderId}")

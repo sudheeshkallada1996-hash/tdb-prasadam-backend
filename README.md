@@ -89,7 +89,7 @@ curl -i -X POST $API/orders -H 'Content-Type: application/json' -d '{
 | `status` | `CONFIRMED`, `COLLECTED` or `CANCELLED` |
 | `phone` | The devotee's full number, with or without `+91` |
 | `page`, `size` | Page from 1 and size up to 100. Defaults are 1 and 20 |
-| `upToId` | The `upToId` returned with page 1 |
+| `beforeId` | The `nextBeforeId` of the previous page. Use it instead of `page` |
 
 ```sh
 API=http://127.0.0.1:8080/api/v1/temples/1
@@ -97,9 +97,8 @@ curl -s "$API/orders?phone=9876543210"
 curl -s "$API/orders?status=CONFIRMED&size=20&page=1"
 ```
 
-- Send the `upToId` from page 1 with every later page. New orders then cannot push earlier results onto the next page.
+- `page=2` is fine for a list that is not changing. While orders are coming in, send `beforeId` instead. It continues exactly after the last order shown, so new orders and status changes cause no repeats or gaps.
 - `hasNext` says whether another page follows. There is no total, because counting would read every matching order.
-- An order whose status changes while someone is paging a status filter can still move later results.
 - Orders cannot be marked collected or cancelled through the API yet.
 
 `V4` adds one index per search. Each query below was run on PostgreSQL 16 with 500,000 orders, first page of 20.
@@ -112,7 +111,7 @@ curl -s "$API/orders?status=CONFIRMED&size=20&page=1"
 | Status with no matches | 65.0 ms | 0.1 ms | `orders_temple_status` |
 | All orders of a small temple | 31.2 ms, table scan | 0.2 ms | `orders_temple_newest` |
 
-A separate date and status index was tried and dropped, because it saved almost nothing over the date index. Very deep pages are slower, since PostgreSQL steps over the earlier rows: page 10,000 took about 110 ms.
+A separate date and status index was tried and dropped, because it saved almost nothing over the date index. Very deep pages are slower, since PostgreSQL steps over the earlier rows: page 10,000 took about 110 ms. `beforeId` stays fast at any depth.
 
 ## Inventory
 
@@ -135,7 +134,7 @@ curl -s "$API/inventory?date=$DAY"
 - An order that does not fit returns 409 `INSUFFICIENT_STOCK` with the units left, and nothing is saved.
 - A limit cannot go below the units already booked (409 `LIMIT_BELOW_BOOKED`).
 - One SQL statement checks and books each item, inside the order's transaction. Items are locked in ID order to avoid deadlocks. A database check also blocks overselling.
-- An order that waits over 3 seconds for a locked row returns 503 `BUSY`. Nothing is saved, so it is safe to retry.
+- An order that waits over 3 seconds for a locked row, or 5 seconds for a database connection, returns 503 `BUSY`. Nothing is saved, so it is safe to retry.
 - Walk-in and emergency shares, production, payment holds and cancellation are not built yet.
 
 ## Inspect or stop the stack
@@ -190,7 +189,7 @@ All packages are under `src/main/java/com/tdb/prasadam`. Unit tests mirror the s
 | `exception` | Handle business and HTTP failures consistently |
 | `filter` | Generate and propagate request IDs |
 | `config` | Configure JSON, JPA auditing, OpenAPI and the business clock |
-| `util` | Shared helpers such as phone number formatting |
+| `util` | Shared rules for names and phone numbers |
 
 ```text
 com.tdb.prasadam
@@ -205,7 +204,7 @@ com.tdb.prasadam
 ├── mapper          ItemMapper, OrderMapper
 ├── exception       Business exceptions and GlobalExceptionHandler
 ├── filter          RequestIdFilter
-├── util            PhoneNumbers
+├── util            Names, PhoneNumbers
 └── config          JSON, JPA auditing, OpenAPI and time
 ```
 

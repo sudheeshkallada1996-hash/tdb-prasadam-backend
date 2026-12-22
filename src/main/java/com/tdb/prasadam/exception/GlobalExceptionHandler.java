@@ -13,8 +13,10 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -50,8 +52,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         if (LOCK_TIMEOUT.equals(state) || DEADLOCK.equals(state)) {
             // The transaction rolled back, so the caller can safely retry.
             log.warn("Request gave up on a database lock, SQL state {}", state);
-            return error(HttpStatus.SERVICE_UNAVAILABLE, "BUSY", "The service is busy. Try again shortly.",
-                    Map.of(), HttpHeaders.EMPTY, request);
+            return busy(request);
         }
         return unexpected(ex, request);
     }
@@ -62,7 +63,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         if (ex instanceof MethodArgumentNotValidException validation) {
             var errors = new LinkedHashMap<String, String>();
             validation.getBindingResult().getFieldErrors().forEach(field ->
-                    errors.putIfAbsent(field.getField(), field.getDefaultMessage() == null
+                    errors.putIfAbsent(field.getField(), field.isBindingFailure() || field.getDefaultMessage() == null
                             ? "Invalid value" : field.getDefaultMessage()));
             return error(status, "VALIDATION_ERROR", "Invalid request", errors, headers, request);
         }
@@ -75,6 +76,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return error(status, code, message, Map.of(), headers, request);
     }
 
+    /** All database connections are in use, or the database is down. Nothing was started. */
+    @ExceptionHandler(CannotCreateTransactionException.class)
+    ResponseEntity<Object> noConnection(CannotCreateTransactionException ex, WebRequest request) {
+        log.warn("No database connection available: {}", ex.getMostSpecificCause().getMessage());
+        return busy(request);
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<Object> unexpected(Exception ex, WebRequest request) {
         log.error("Unhandled request failure", ex);
@@ -82,10 +90,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 Map.of(), HttpHeaders.EMPTY, request);
     }
 
+    private ResponseEntity<Object> busy(WebRequest request) {
+        return error(HttpStatus.SERVICE_UNAVAILABLE, "BUSY", "The service is busy. Try again shortly.",
+                Map.of(), HttpHeaders.EMPTY, request);
+    }
+
     private ResponseEntity<Object> error(HttpStatusCode status, String code, String message,
                                          Map<String, String> fields, HttpHeaders headers, WebRequest request) {
         String id = (String) request.getAttribute(RequestIdFilter.ATTRIBUTE, WebRequest.SCOPE_REQUEST);
-        return ResponseEntity.status(status).headers(headers)
+        // A fixed type keeps the JSON body even when the caller asked for another format.
+        return ResponseEntity.status(status).headers(headers).contentType(MediaType.APPLICATION_JSON)
                 .body(ErrorResponse.of(status.value(), code, message, fields, id));
     }
 }

@@ -1,7 +1,10 @@
 package com.tdb.prasadam.service.impl;
 
+import com.tdb.prasadam.dto.request.OrderSearchRequest;
 import com.tdb.prasadam.dto.request.PlaceOrderRequest;
 import com.tdb.prasadam.dto.response.OrderResponse;
+import com.tdb.prasadam.dto.response.OrderSummaryResponse;
+import com.tdb.prasadam.dto.response.PageResponse;
 import com.tdb.prasadam.entity.Counter;
 import com.tdb.prasadam.entity.Item;
 import com.tdb.prasadam.entity.PrasadamOrder;
@@ -14,6 +17,7 @@ import com.tdb.prasadam.repository.OrderRepository;
 import com.tdb.prasadam.repository.TempleRepository;
 import com.tdb.prasadam.service.InventoryService;
 import com.tdb.prasadam.service.OrderService;
+import com.tdb.prasadam.util.PhoneNumbers;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -58,7 +62,7 @@ public class OrderServiceImpl implements OrderService {
         Map<Long, Item> available = requireItems(templeId, request.lines());
 
         var order = new PrasadamOrder(templeId, counter, request.devoteeName().strip(),
-                normalisePhone(request.phone()), request.collectionDate());
+                PhoneNumbers.normalise(request.phone()), request.collectionDate());
         var quantities = new LinkedHashMap<Long, Integer>();
         request.lines().forEach(line -> quantities.merge(line.itemId(), line.quantity(), Integer::sum));
         bookStock(request, quantities);
@@ -71,6 +75,26 @@ public class OrderServiceImpl implements OrderService {
     public OrderResponse get(Long templeId, Long orderId) {
         return orders.findByIdAndTempleId(orderId, templeId).map(OrderMapper::toResponse)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<OrderSummaryResponse> search(Long templeId, OrderSearchRequest request) {
+        if (!temples.existsById(templeId)) {
+            throw new ResourceNotFoundException("Temple not found");
+        }
+        if (request.page() != null && request.beforeId() != null) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Invalid request",
+                    Map.of("beforeId", "Use either page or beforeId"));
+        }
+        if (request.collectionDate() != null) {
+            bookingWindow.requireViewable(request.collectionDate(), "collectionDate");
+        }
+        List<OrderSummaryResponse> found = orders.search(templeId, request);
+        boolean hasNext = found.size() > request.size();
+        List<OrderSummaryResponse> page = hasNext ? found.subList(0, request.size()) : found;
+        Long nextBeforeId = hasNext ? page.get(page.size() - 1).id() : null;
+        return new PageResponse<>(page, request.page(), request.size(), hasNext, nextBeforeId);
     }
 
     /** Books stock for the collection date. Throwing rolls back the whole order. */
@@ -115,11 +139,5 @@ public class OrderServiceImpl implements OrderService {
 
     private static String lineField(int index, String name) {
         return "lines[" + index + "]." + name;
-    }
-
-    // The request pattern guarantees a 10-digit number after any country or trunk prefix.
-    private static String normalisePhone(String phone) {
-        String digits = phone.replaceAll("\\D", "");
-        return "+91" + digits.substring(digits.length() - 10);
     }
 }
