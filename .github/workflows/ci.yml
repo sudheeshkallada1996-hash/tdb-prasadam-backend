@@ -1,0 +1,28 @@
+name: Backend checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Test HTTP, PostgreSQL and Flyway
+        run: ./mvnw -B -ntp verify
+      - name: Check platform-thread fallback
+        run: ./mvnw -B -ntp -Dspring.threads.virtual.enabled=false -Dtest=PrasadamApplicationTest test
+      - name: Check Compose and build the image
+        env:
+          DB_PASSWORD: ci-validation-only
+        run: |
+          docker compose config --quiet
+          docker compose build api
