@@ -106,7 +106,8 @@ class ItemsAndOrdersApiTest extends ApiTestSupport {
         invalid(temple, orderBody("Lakshmi", "9876543210", tomorrow(), "PAMBA", ""), "lines");
         invalid(temple, orderBody("Lakshmi", "9876543210", tomorrow(), "PAMBA", "null"), "lines[0]");
         invalid(temple, orderBody("Lakshmi", "9876543210", tomorrow(), "PAMBA", line(id, 0)), "lines[0].quantity");
-        failed(order(temple, "{\"itemId\":" + id + ",\"quantity\":1.5}"), 400, "INVALID_JSON", null);
+        failed(order(temple, "{\"itemId\":" + id + ",\"quantity\":1.5}"),
+                400, "INVALID_JSON", "lines[0].quantity");
         failed(send("POST", temple, "/orders", orderBody("Lakshmi", "9876543210", "tomorrow", "PAMBA", line)),
                 400, "INVALID_JSON", null);
         failed(send("POST", temple, "/orders", orderBody("Lakshmi", "9876543210", tomorrow(), "NILAKKAL", line)),
@@ -157,6 +158,22 @@ class ItemsAndOrdersApiTest extends ApiTestSupport {
                         URI.create("http://127.0.0.1:" + port + "/api/v1/temples/" + temple + "/items"))
                 .header("Accept", "application/xml").build();
         return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    void unreadableBodiesSayWhetherAFieldOrTheJsonIsWrong() throws Exception {
+        long temple = temple();
+
+        var wrongField = send("POST", temple, "/items", "{\"name\":\"Ghee\",\"price\":10,\"daily_limit\":9}");
+        failed(wrongField, 400, "INVALID_JSON", "daily_limit");
+        assertThat(wrongField.body().path("message").asText()).isEqualTo("The request body could not be read");
+
+        for (String broken : List.of("", "{\"name\":")) {
+            var reply = send("POST", temple, "/items", broken);
+            failed(reply, 400, "INVALID_JSON", null);
+            assertThat(reply.body().path("message").asText()).isEqualTo("Missing or invalid JSON body");
+            assertThat(reply.body().path("errors").size()).isEqualTo(0);
+        }
     }
 
     @Test

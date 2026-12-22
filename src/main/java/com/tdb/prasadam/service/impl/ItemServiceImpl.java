@@ -33,7 +33,8 @@ public class ItemServiceImpl implements ItemService {
         String name = request.name().strip();
         requireUnusedName(templeId, name, null);
         boolean active = !Boolean.FALSE.equals(request.active());
-        return ItemMapper.toResponse(items.saveAndFlush(new Item(templeId, name, request.price(), active)));
+        var item = new Item(templeId, name, request.price(), request.dailyLimit(), active);
+        return ItemMapper.toResponse(items.saveAndFlush(item));
     }
 
     @Override
@@ -46,12 +47,12 @@ public class ItemServiceImpl implements ItemService {
     @Override
     @Transactional
     public ItemResponse update(Long templeId, Long itemId, UpdateItemRequest request) {
-        if (request.name() == null && request.price() == null && request.active() == null) {
+        if (request.name() == null && request.price() == null
+                && request.dailyLimit() == null && request.active() == null) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
-                    "Provide a name, price or active flag to change");
+                    "Provide a name, price, daily limit or active flag to change");
         }
-        Item item = items.findByIdAndTempleId(itemId, templeId)
-                .orElseThrow(() -> new ResourceNotFoundException("Item not found"));
+        Item item = findItem(templeId, itemId);
         if (request.name() != null) {
             String name = request.name().strip();
             requireUnusedName(templeId, name, itemId);
@@ -60,10 +61,26 @@ public class ItemServiceImpl implements ItemService {
         if (request.price() != null) {
             item.changePrice(request.price());
         }
+        if (request.dailyLimit() != null) {
+            item.setDailyLimit(request.dailyLimit());
+        }
         if (request.active() != null) {
             item.setActive(request.active());
         }
         return ItemMapper.toResponse(items.saveAndFlush(item));
+    }
+
+    @Override
+    @Transactional
+    public ItemResponse removeDailyLimit(Long templeId, Long itemId) {
+        Item item = findItem(templeId, itemId);
+        item.setDailyLimit(null);
+        return ItemMapper.toResponse(items.saveAndFlush(item));
+    }
+
+    private Item findItem(Long templeId, Long itemId) {
+        return items.findByIdAndTempleId(itemId, templeId)
+                .orElseThrow(() -> new ResourceNotFoundException("Item not found"));
     }
 
     private void requireTemple(Long templeId) {

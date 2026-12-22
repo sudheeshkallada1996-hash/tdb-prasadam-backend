@@ -39,7 +39,7 @@ public class InventoryController {
     }
 
     @PutMapping("/{itemId}/{date}/limit")
-    @Operation(summary = "Set an item's daily limit. Zero closes bookings")
+    @Operation(summary = "Set an item's limit for one date, in place of its daily limit. Zero closes bookings")
     public ApiResponse<StockResponse> setLimit(@PathVariable Long templeId, @PathVariable Long itemId,
                                                @PathVariable @DateTimeFormat(iso = ISO.DATE) LocalDate date,
                                                @RequestBody @Valid SetLimitRequest request,
@@ -48,7 +48,7 @@ public class InventoryController {
     }
 
     @DeleteMapping("/{itemId}/{date}/limit")
-    @Operation(summary = "Remove an item's daily limit so the date becomes unlimited")
+    @Operation(summary = "Remove the date's own limit so the item's daily limit applies again")
     public ApiResponse<StockResponse> removeLimit(@PathVariable Long templeId, @PathVariable Long itemId,
                                                   @PathVariable @DateTimeFormat(iso = ISO.DATE) LocalDate date,
                                                   @RequestAttribute(RequestIdFilter.ATTRIBUTE) String requestId) {

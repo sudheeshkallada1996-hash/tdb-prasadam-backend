@@ -12,4 +12,7 @@ public interface ItemService {
     List<ItemResponse> list(Long templeId);
 
     ItemResponse update(Long templeId, Long itemId, UpdateItemRequest request);
+
+    /** Makes the item unlimited on every date that has no limit of its own. */
+    ItemResponse removeDailyLimit(Long templeId, Long itemId);
 }
