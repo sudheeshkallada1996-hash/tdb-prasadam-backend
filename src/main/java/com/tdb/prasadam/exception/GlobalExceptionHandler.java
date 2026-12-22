@@ -4,6 +4,8 @@ import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import com.fasterxml.jackson.databind.JsonMappingException;
+import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
 import com.tdb.prasadam.filter.RequestIdFilter;
 import com.tdb.prasadam.dto.response.ErrorResponse;
 import org.slf4j.Logger;
@@ -72,7 +74,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             return error(status, "VALIDATION_ERROR", "Invalid request", errors, headers, request);
         }
         if (ex instanceof HttpMessageNotReadableException) {
-            return error(status, "INVALID_JSON", "Missing or invalid JSON body", Map.of(), headers, request);
+            return error(status, "INVALID_JSON", "Missing or invalid JSON body", jsonErrors(ex.getCause()), headers, request);
         }
         HttpStatus known = HttpStatus.resolve(status.value());
         String code = known == null ? "HTTP_ERROR" : known.name();
@@ -92,6 +94,23 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         log.error("Unhandled request failure", ex);
         return error(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "An unexpected error occurred",
                 Map.of(), HttpHeaders.EMPTY, request);
+    }
+
+    /** Names the field that could not be read, for example lines[0].quantity. */
+    private static Map<String, String> jsonErrors(Throwable cause) {
+        if (!(cause instanceof JsonMappingException mapping) || mapping.getPath().isEmpty()) {
+            return Map.of();
+        }
+        var field = new StringBuilder();
+        for (JsonMappingException.Reference step : mapping.getPath()) {
+            if (step.getFieldName() == null) {
+                field.append('[').append(step.getIndex()).append(']');
+            } else {
+                field.append(field.isEmpty() ? "" : ".").append(step.getFieldName());
+            }
+        }
+        return Map.of(field.toString(),
+                mapping instanceof UnrecognizedPropertyException ? "Unknown field" : "Invalid value");
     }
 
     private ResponseEntity<Object> busy(WebRequest request) {

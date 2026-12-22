@@ -1,5 +1,6 @@
 package com.tdb.prasadam.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.tdb.prasadam.util.Names;
 import com.tdb.prasadam.util.PhoneNumbers;
 import jakarta.validation.Valid;
@@ -13,7 +14,11 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 
-/** Has no price or total field. The server works both out from its own items. */
+/**
+ * Has no price or total field. The server works both out from its own items and ignores any sent.
+ * Every field is required, so a misspelt one is still reported.
+ */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record PlaceOrderRequest(
         @NotBlank(message = "Devotee name is required")
         @Size(max = 120, message = "Devotee name must be at most 120 characters")
@@ -35,6 +40,7 @@ public record PlaceOrderRequest(
         @Size(max = 50, message = "An order can have at most 50 lines")
         List<@NotNull(message = "Line must not be empty") @Valid Line> lines) {
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record Line(
             @NotNull(message = "Item is required")
             Long itemId,

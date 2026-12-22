@@ -106,7 +106,8 @@ class ItemsAndOrdersApiTest extends ApiTestSupport {
         invalid(temple, orderBody("Lakshmi", "9876543210", tomorrow(), "PAMBA", ""), "lines");
         invalid(temple, orderBody("Lakshmi", "9876543210", tomorrow(), "PAMBA", "null"), "lines[0]");
         invalid(temple, orderBody("Lakshmi", "9876543210", tomorrow(), "PAMBA", line(id, 0)), "lines[0].quantity");
-        failed(order(temple, "{\"itemId\":" + id + ",\"quantity\":1.5}"), 400, "INVALID_JSON", null);
+        failed(order(temple, "{\"itemId\":" + id + ",\"quantity\":1.5}"),
+                400, "INVALID_JSON", "lines[0].quantity");
         failed(send("POST", temple, "/orders", orderBody("Lakshmi", "9876543210", "tomorrow", "PAMBA", line)),
                 400, "INVALID_JSON", null);
         failed(send("POST", temple, "/orders", orderBody("Lakshmi", "9876543210", tomorrow(), "NILAKKAL", line)),

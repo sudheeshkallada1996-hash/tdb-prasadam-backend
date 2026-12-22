@@ -148,6 +148,28 @@ class InventoryApiTest extends ApiTestSupport {
     }
 
     @Test
+    void aLimitThatCannotBeReadIsNeverSilentlyDropped() throws Exception {
+        long temple = temple();
+        long id = itemWithLimit(temple, 5);
+
+        for (String wrong : List.of("\"daily_limit\":7", "\"dailylimit\":7", "\"dailyLimit\":\"\"",
+                "\"dailyLimit\":\" \"", "\"dailyLimit\":2.5")) {
+            String field = wrong.substring(1, wrong.indexOf(':') - 1);
+            failed(send("POST", temple, "/items", "{\"name\":\"Ghee\",\"price\":10," + wrong + "}"),
+                    400, "INVALID_JSON", field);
+            failed(send("PATCH", temple, "/items/" + id, "{\"price\":110," + wrong + "}"),
+                    400, "INVALID_JSON", field);
+        }
+        // In an edit null means unchanged, so it cannot lift a limit by accident either.
+        assertThat(send("PATCH", temple, "/items/" + id, "{\"active\":true,\"dailyLimit\":null}").status())
+                .isEqualTo(200);
+
+        var items = send("GET", temple, "/items", null);
+        assertThat(items.body().path("data").size()).isEqualTo(1);
+        assertThat(items.raw()).contains("\"price\":100.00,\"dailyLimit\":5");
+    }
+
+    @Test
     void simultaneousOrdersListingItemsInOppositeOrderAllSucceed() throws Exception {
         long temple = temple();
         long first = item(temple, "Aravana", "100", true);

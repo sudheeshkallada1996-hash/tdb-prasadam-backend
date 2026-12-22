@@ -134,6 +134,7 @@ curl -s "$API/inventory?date=$DAY"
 ```
 
 - An item without a limit is **unlimited**. Its bookings are still counted. A limit of zero closes sales.
+- Item and limit requests reject unknown fields and blank numbers, so a misspelt limit cannot leave an item unlimited by accident. To remove a limit, use the `DELETE` route. In a `PATCH`, `null` leaves it unchanged.
 - An order that does not fit returns 409 `INSUFFICIENT_STOCK` with the units left, and nothing is saved.
 - Lowering the item's limit never cancels orders. Dates already above it take no new ones.
 - A date's own limit cannot go below the units already booked (409 `LIMIT_BELOW_BOOKED`).
