@@ -7,8 +7,8 @@ import com.tdb.prasadam.catalogue.ItemRepository;
 import com.tdb.prasadam.catalogue.TempleRepository;
 import com.tdb.prasadam.exception.BusinessException;
 import com.tdb.prasadam.exception.ResourceNotFoundException;
-import java.time.Clock;
-import java.time.LocalDate;
+import com.tdb.prasadam.inventory.BookingWindow;
+import com.tdb.prasadam.inventory.InventoryService;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -25,15 +25,17 @@ public class OrderService {
     private final ItemRepository items;
     private final CounterRepository counters;
     private final TempleRepository temples;
-    private final Clock businessClock;
+    private final InventoryService inventory;
+    private final BookingWindow bookingWindow;
 
     public OrderService(OrderRepository orders, ItemRepository items, CounterRepository counters,
-                        TempleRepository temples, Clock businessClock) {
+                        TempleRepository temples, InventoryService inventory, BookingWindow bookingWindow) {
         this.orders = orders;
         this.items = items;
         this.counters = counters;
         this.temples = temples;
-        this.businessClock = businessClock;
+        this.inventory = inventory;
+        this.bookingWindow = bookingWindow;
     }
 
     @Transactional
@@ -41,7 +43,7 @@ public class OrderService {
         if (!temples.existsByIdAndActiveTrue(templeId)) {
             throw new ResourceNotFoundException("Temple not found");
         }
-        requireCollectionDate(request.collectionDate());
+        bookingWindow.requireOpen(request.collectionDate(), "collectionDate");
         Counter counter = counters.findByTempleIdAndCodeAndActiveTrue(
                         templeId, request.counterCode().toUpperCase(Locale.ROOT))
                 .orElseThrow(() -> new BusinessException(HttpStatus.UNPROCESSABLE_ENTITY, "COUNTER_NOT_AVAILABLE",
@@ -53,6 +55,7 @@ public class OrderService {
                 normalisePhone(request.phone()), request.collectionDate());
         var quantities = new LinkedHashMap<Long, Integer>();
         request.lines().forEach(line -> quantities.merge(line.itemId(), line.quantity(), Integer::sum));
+        bookStock(request, quantities);
         quantities.forEach((itemId, quantity) -> order.addLine(available.get(itemId), quantity));
         return OrderResponse.from(orders.saveAndFlush(order));
     }
@@ -63,14 +66,23 @@ public class OrderService {
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
     }
 
-    private void requireCollectionDate(LocalDate date) {
-        LocalDate today = LocalDate.now(businessClock);
-        String error = date.isBefore(today) ? "Collection date must be today or later"
-                : date.isAfter(today.plusYears(1)) ? "Collection date must be within one year" : null;
-        if (error != null) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Invalid request",
-                    Map.of("collectionDate", error));
+    /** Books stock for the collection date. Throwing rolls back the whole order. */
+    private void bookStock(PlaceOrderRequest request, Map<Long, Integer> quantities) {
+        Map<Long, Long> shortages = inventory.book(request.collectionDate(), quantities);
+        if (shortages.isEmpty()) {
+            return;
         }
+        var errors = new LinkedHashMap<String, String>();
+        for (int i = 0; i < request.lines().size(); i++) {
+            Long left = shortages.get(request.lines().get(i).itemId());
+            if (left != null) {
+                errors.put("lines[" + i + "].quantity", left == 0
+                        ? "Sold out for " + request.collectionDate()
+                        : "Only " + left + " left for " + request.collectionDate());
+            }
+        }
+        throw new BusinessException(HttpStatus.CONFLICT, "INSUFFICIENT_STOCK",
+                "Not enough stock for the collection date", errors);
     }
 
     /** Reports every unusable line at once, before anything is saved. */

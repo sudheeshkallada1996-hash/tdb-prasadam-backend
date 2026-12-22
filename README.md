@@ -75,8 +75,32 @@ curl -i -X POST $API/orders -H 'Content-Type: application/json' -d '{
 - Phone numbers must be Indian mobiles and are stored as `+91` followed by 10 digits.
 - The collection date runs from today in India to one year ahead.
 - Repeated items in an order are combined. An order has at most 50 lines of 1 to 1,000 units each.
-- Orders are confirmed immediately. There are no stock limits, payments or duplicate-submission checks yet.
+- Orders are confirmed immediately. There are no payments or duplicate-submission checks yet.
 - Temples and counters have no API yet. Outside the `local` profile, add them with SQL.
+
+## Inventory
+
+Stock is tracked per item and collection date, and shared by all counters of a temple. The routes start with `/api/v1/temples/{templeId}`.
+
+| Route | Purpose |
+| --- | --- |
+| `GET /inventory?date=2026-12-28` | Show the limit, booked and available units of every item |
+| `PUT /inventory/{itemId}/{date}/limit` | Set the daily limit. Zero closes bookings |
+| `DELETE /inventory/{itemId}/{date}/limit` | Remove the limit |
+
+```sh
+API=http://127.0.0.1:8080/api/v1/temples/1
+DAY=$(TZ=Asia/Kolkata date +%F)
+curl -s -X PUT $API/inventory/1/$DAY/limit -H 'Content-Type: application/json' -d '{"dailyLimit": 5}'
+curl -s "$API/inventory?date=$DAY"
+```
+
+- A date without a limit is **unlimited**. Its bookings are still counted.
+- An order that does not fit returns 409 `INSUFFICIENT_STOCK` with the units left, and nothing is saved.
+- A limit cannot go below the units already booked (409 `LIMIT_BELOW_BOOKED`).
+- One SQL statement checks and books each item, inside the order's transaction. Items are locked in ID order to avoid deadlocks. A database check also blocks overselling.
+- An order that waits over 3 seconds for a locked row returns 503 `BUSY`. Nothing is saved, so it is safe to retry.
+- Walk-in and emergency shares, production, payment holds and cancellation are not built yet.
 
 ## Inspect or stop the stack
 
@@ -133,6 +157,7 @@ All packages are under `src/main/java/com/tdb/prasadam`. Tests mirror the same l
 | `identity` | Business module for accounts, temple roles, OTP challenges and refresh sessions |
 | `catalogue` | Business module for temples, collection counters and items |
 | `orders` | Business module for pre-orders and their lines |
+| `inventory` | Business module for daily limits and booked stock |
 
 The layer packages above hold shared code. New features go in one package per business module, which keeps its own controllers, services, entities and repositories together.
 
